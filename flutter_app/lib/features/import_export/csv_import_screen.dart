@@ -17,7 +17,8 @@ class CsvImportScreen extends ConsumerStatefulWidget {
 
 class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
   final _csvCtrl = TextEditingController(
-    text: 'name,category,sku,barcode,hsn,unit,cost_price,sell_price,tax_rate,stock_qty\n'
+    text:
+        'name,category,sku,barcode,hsn,unit,cost_price,sell_price,tax_rate,stock_qty\n'
         'Sugar 1kg,Grocery,SUG-1K,8901001009991,1701,kg,38,45,5,50\n'
         'Cooking Oil 1L,Grocery,OIL-1L,8901001009992,1512,ltr,118,140,5,30',
   );
@@ -34,7 +35,11 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.isHi ? 'CSV इम्पोर्ट व एक्सपोर्ट' : 'CSV Import & Export')),
+      appBar: AppBar(
+        title: Text(
+          s.isHi ? 'CSV इम्पोर्ट व एक्सपोर्ट' : 'CSV Import & Export',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -77,7 +82,13 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
           FilledButton.icon(
             onPressed: _importing ? null : _runImport,
             icon: const Icon(Icons.playlist_add_check),
-            label: Text(_importing ? 'Importing...' : (s.isHi ? 'प्रोडक्ट्स इम्पोर्ट करें' : 'Import Products Now')),
+            label: Text(
+              _importing
+                  ? 'Importing...'
+                  : (s.isHi
+                        ? 'प्रोडक्ट्स इम्पोर्ट करें'
+                        : 'Import Products Now'),
+            ),
           ),
         ],
       ),
@@ -85,7 +96,10 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
   }
 
   Future<void> _pickCsvFile() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'txt']);
+    final res = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'txt'],
+    );
     final path = res?.files.single.path;
     if (path == null) return;
     final content = await File(path).readAsString();
@@ -96,10 +110,14 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
     setState(() => _importing = true);
     try {
       final biz = await ref.read(businessProvider.future);
-      final count = await ref.read(khataDbProvider).importProductsCsv(biz.id, _csvCtrl.text);
+      final count = await ref
+          .read(khataDbProvider)
+          .importProductsCsv(biz.id, _csvCtrl.text);
       ref.invalidate(productsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported $count product(s)!')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Imported $count product(s)!')));
       }
     } finally {
       if (mounted) setState(() => _importing = false);

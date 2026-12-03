@@ -10,7 +10,8 @@ class AddEditProductScreen extends ConsumerStatefulWidget {
   const AddEditProductScreen({super.key, this.existing});
 
   @override
-  ConsumerState<AddEditProductScreen> createState() => _AddEditProductScreenState();
+  ConsumerState<AddEditProductScreen> createState() =>
+      _AddEditProductScreenState();
 }
 
 class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
@@ -46,12 +47,16 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _hsnCtrl = TextEditingController(text: p?.hsnCode ?? '');
     _unitCtrl = TextEditingController(text: p?.unit ?? 'pcs');
     _packUnitCtrl = TextEditingController(text: p?.packUnit ?? '');
-    _packSizeCtrl = TextEditingController(text: p != null ? '${p.packSize}' : '1');
+    _packSizeCtrl = TextEditingController(
+      text: p != null ? '${p.packSize}' : '1',
+    );
     _costCtrl = TextEditingController(text: p != null ? '${p.costPrice}' : '0');
     _sellCtrl = TextEditingController(text: p != null ? '${p.sellPrice}' : '');
     _mrpCtrl = TextEditingController(text: p != null ? '${p.mrp}' : '0');
     _stockCtrl = TextEditingController(text: p != null ? '${p.stockQty}' : '0');
-    _lowAlertCtrl = TextEditingController(text: p != null ? '${p.lowStockAlert}' : '5');
+    _lowAlertCtrl = TextEditingController(
+      text: p != null ? '${p.lowStockAlert}' : '5',
+    );
     _taxRate = p?.taxRate ?? 0;
     _taxInclusive = p?.taxInclusive ?? true;
     _trackExpiry = p?.trackExpiry ?? false;
@@ -94,7 +99,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
-                await ref.read(productsProvider.notifier).deleteProduct(widget.existing!.id);
+                await ref
+                    .read(productsProvider.notifier)
+                    .deleteProduct(widget.existing!.id);
                 if (context.mounted) Navigator.pop(context);
               },
             ),
@@ -107,8 +114,11 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
           children: [
             TextFormField(
               controller: _nameCtrl,
-              decoration: InputDecoration(labelText: s.isHi ? 'प्रोडक्ट का नाम *' : 'Product Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              decoration: InputDecoration(
+                labelText: s.isHi ? 'प्रोडक्ट का नाम *' : 'Product Name *',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             Row(
@@ -116,14 +126,18 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _catCtrl,
-                    decoration: InputDecoration(labelText: s.isHi ? 'कैटेगरी' : 'Category'),
+                    decoration: InputDecoration(
+                      labelText: s.isHi ? 'कैटेगरी' : 'Category',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _unitCtrl,
-                    decoration: InputDecoration(labelText: s.isHi ? 'यूनिट (pcs/kg)' : 'Unit (pcs/kg)'),
+                    decoration: InputDecoration(
+                      labelText: s.isHi ? 'यूनिट (pcs/kg)' : 'Unit (pcs/kg)',
+                    ),
                   ),
                 ),
               ],
@@ -134,15 +148,21 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _packUnitCtrl,
-                    decoration: const InputDecoration(labelText: 'Pack/Box Unit (Optional)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Pack/Box Unit (Optional)',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _packSizeCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Units per Pack'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Units per Pack',
+                    ),
                   ),
                 ),
               ],
@@ -166,7 +186,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                         icon: const Icon(Icons.qr_code_scanner),
                         onPressed: () async {
                           final code = await context.push<String>('/scanner');
-                          if (code != null) setState(() => _barcodeCtrl.text = code);
+                          if (code != null)
+                            setState(() => _barcodeCtrl.text = code);
                         },
                       ),
                     ),
@@ -180,17 +201,27 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _sellCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(labelText: s.isHi ? 'बिक्री मूल्य *' : 'Selling Price *'),
-                    validator: (v) => double.tryParse(v ?? '') == null ? 'Enter valid price' : null,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: s.isHi ? 'बिक्री मूल्य *' : 'Selling Price *',
+                    ),
+                    validator: (v) => double.tryParse(v ?? '') == null
+                        ? 'Enter valid price'
+                        : null,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _costCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(labelText: s.isHi ? 'खरीद मूल्य (Cost)' : 'Cost Price'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: s.isHi ? 'खरीद मूल्य (Cost)' : 'Cost Price',
+                    ),
                   ),
                 ),
               ],
@@ -201,7 +232,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _mrpCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(labelText: 'MRP'),
                   ),
                 ),
@@ -209,7 +242,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _hsnCtrl,
-                    decoration: const InputDecoration(labelText: 'HSN / SAC Code'),
+                    decoration: const InputDecoration(
+                      labelText: 'HSN / SAC Code',
+                    ),
                   ),
                 ),
               ],
@@ -220,8 +255,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(s.isHi ? 'थोक मूल्य स्तर (Wholesale Tiers)' : 'Wholesale Price Tiers',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  s.isHi
+                      ? 'थोक मूल्य स्तर (Wholesale Tiers)'
+                      : 'Wholesale Price Tiers',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 TextButton.icon(
                   onPressed: _showAddTierDialog,
                   icon: const Icon(Icons.add, size: 18),
@@ -236,14 +275,19 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 children: [
                   for (int i = 0; i < _tiers.length; i++)
                     InputChip(
-                      label: Text('${_tiers[i].minQty.toStringAsFixed(0)}+ -> ${_tiers[i].unitPrice.toStringAsFixed(2)}'),
+                      label: Text(
+                        '${_tiers[i].minQty.toStringAsFixed(0)}+ -> ${_tiers[i].unitPrice.toStringAsFixed(2)}',
+                      ),
                       onDeleted: () => setState(() => _tiers.removeAt(i)),
                     ),
                 ],
               ),
             const SizedBox(height: 14),
 
-            Text(s.isHi ? 'GST / टैक्स दर' : 'GST / Tax Slab', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              s.isHi ? 'GST / टैक्स दर' : 'GST / Tax Slab',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
@@ -258,7 +302,11 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(s.isHi ? 'मूल्य में टैक्स शामिल है (Tax Inclusive)' : 'Price includes tax (Inclusive)'),
+              title: Text(
+                s.isHi
+                    ? 'मूल्य में टैक्स शामिल है (Tax Inclusive)'
+                    : 'Price includes tax (Inclusive)',
+              ),
               value: _taxInclusive,
               onChanged: (v) => setState(() => _taxInclusive = v),
             ),
@@ -268,23 +316,35 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _stockCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(labelText: s.isHi ? 'मौजूदा स्टॉक' : 'Opening / Current Stock'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: s.isHi
+                          ? 'मौजूदा स्टॉक'
+                          : 'Opening / Current Stock',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _lowAlertCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(labelText: s.isHi ? 'कम स्टॉक अलर्ट' : 'Low Stock Alert'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: s.isHi ? 'कम स्टॉक अलर्ट' : 'Low Stock Alert',
+                    ),
                   ),
                 ),
               ],
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(s.isHi ? 'बैच व एक्सपायरी ट्रैक करें' : 'Track Batch & Expiry'),
+              title: Text(
+                s.isHi ? 'बैच व एक्सपायरी ट्रैक करें' : 'Track Batch & Expiry',
+              ),
               value: _trackExpiry,
               onChanged: (v) => setState(() => _trackExpiry = v),
             ),
@@ -292,7 +352,11 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event_outlined),
-                title: Text(_expiryDate.isEmpty ? 'Select Expiry Date' : 'Expiry: $_expiryDate'),
+                title: Text(
+                  _expiryDate.isEmpty
+                      ? 'Select Expiry Date'
+                      : 'Expiry: $_expiryDate',
+                ),
                 trailing: TextButton(
                   onPressed: _pickExpiryDate,
                   child: const Text('Pick Date'),
@@ -320,7 +384,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     );
     if (picked != null) {
       setState(() {
-        _expiryDate = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+        _expiryDate =
+            '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
       });
     }
   }
@@ -337,19 +402,28 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
           children: [
             TextField(
               controller: qtyCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'Minimum Qty *'),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: priceCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Unit Price at this Qty *'),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Unit Price at this Qty *',
+              ),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final q = double.tryParse(qtyCtrl.text) ?? 0;

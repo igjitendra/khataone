@@ -18,7 +18,13 @@ class PurchaseOrdersScreen extends ConsumerWidget {
     final posAsync = ref.watch(purchaseOrdersProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.isHi ? 'खरीद ऑर्डर (Purchase Orders)' : 'Purchase Orders & Stock In')),
+      appBar: AppBar(
+        title: Text(
+          s.isHi
+              ? 'खरीद ऑर्डर (Purchase Orders)'
+              : 'Purchase Orders & Stock In',
+        ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showCreatePoSheet(context, ref),
         icon: const Icon(Icons.add_shopping_cart),
@@ -43,18 +49,29 @@ class PurchaseOrdersScreen extends ConsumerWidget {
             itemBuilder: (_, idx) {
               final po = list[idx];
               final isReceived = po.status == 'received';
-              final dt = DateFormat('dd MMM yyyy').format(DateTime.fromMillisecondsSinceEpoch(po.createdAt));
+              final dt = DateFormat('dd MMM yyyy')
+                  .format(DateTime.fromMillisecondsSinceEpoch(po.createdAt));
 
               return Card(
                 child: ListTile(
                   title: Row(
                     children: [
-                      Text(po.poNumber, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(
+                        po.poNumber,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: (isReceived ? KhataColors.emerald : KhataColors.amber).withOpacity(0.14),
+                          color:
+                              (isReceived
+                                      ? KhataColors.emerald
+                                      : KhataColors.amber)
+                                  .withOpacity(0.14),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -62,22 +79,29 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: isReceived ? KhataColors.emerald : KhataColors.amber,
+                            color: isReceived
+                                ? KhataColors.emerald
+                                : KhataColors.amber,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  subtitle: Text('${po.supplierName} • ${po.items.length} items • $dt'),
+                  subtitle: Text(
+                    '${po.supplierName} • ${po.items.length} items • $dt',
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('$symbol${po.totalAmount.toStringAsFixed(2)}',
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(
+                        '$symbol${po.totalAmount.toStringAsFixed(2)}',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                       if (!isReceived) ...[
                         const SizedBox(width: 8),
                         FilledButton.tonal(
-                          onPressed: () => _confirmReceivePo(context, ref, symbol, po),
+                          onPressed: () =>
+                              _confirmReceivePo(context, ref, symbol, po),
                           child: Text(s.isHi ? 'रिसीव करें' : 'Receive'),
                         ),
                       ],
@@ -98,7 +122,9 @@ class PurchaseOrdersScreen extends ConsumerWidget {
     String symbol,
     PurchaseOrderRecord po,
   ) async {
-    final paidCtrl = TextEditingController(text: po.totalAmount.toStringAsFixed(2));
+    final paidCtrl = TextEditingController(
+      text: po.totalAmount.toStringAsFixed(2),
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -112,11 +138,16 @@ class PurchaseOrdersScreen extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               final paid = double.tryParse(paidCtrl.text) ?? 0;
-              await ref.read(purchaseOrdersProvider.notifier).receivePo(po.id, paid);
+              await ref
+                  .read(purchaseOrdersProvider.notifier)
+                  .receivePo(po.id, paid);
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('Confirm Stock In'),
@@ -131,11 +162,14 @@ class PurchaseOrdersScreen extends ConsumerWidget {
     final suppliers = parties.where((p) => p.kind == 'supplier').toList();
     final products = ref.read(productsProvider).valueOrNull ?? [];
     if (products.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add products first!')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Add products first!')));
       return;
     }
 
-    PartyAccount? selectedSupplier = suppliers.isNotEmpty ? suppliers.first : null;
+    PartyAccount? selectedSupplier = suppliers.isNotEmpty
+        ? suppliers.first
+        : null;
     ProductItem selectedProd = products.first;
     final qtyCtrl = TextEditingController(text: '10');
     final costCtrl = TextEditingController(text: '${selectedProd.costPrice}');
@@ -155,20 +189,27 @@ class PurchaseOrdersScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Create Purchase Order / Receive Stock',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const Text(
+                  'Create Purchase Order / Receive Stock',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   value: selectedSupplier?.id,
                   decoration: const InputDecoration(labelText: 'Supplier'),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('Direct / Cash Purchase')),
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('Direct / Cash Purchase'),
+                    ),
                     for (final sup in suppliers)
                       DropdownMenuItem(value: sup.id, child: Text(sup.name)),
                   ],
                   onChanged: (id) {
                     setState(() {
-                      selectedSupplier = id == null ? null : suppliers.firstWhere((e) => e.id == id);
+                      selectedSupplier = id == null
+                          ? null
+                          : suppliers.firstWhere((e) => e.id == id);
                     });
                   },
                 ),
@@ -183,11 +224,19 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                         decoration: const InputDecoration(labelText: 'Product'),
                         items: [
                           for (final p in products)
-                            DropdownMenuItem(value: p.id, child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(
+                              value: p.id,
+                              child: Text(
+                                p.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                         ],
                         onChanged: (id) {
                           setState(() {
-                            selectedProd = products.firstWhere((e) => e.id == id);
+                            selectedProd = products.firstWhere(
+                              (e) => e.id == id,
+                            );
                             costCtrl.text = '${selectedProd.costPrice}';
                           });
                         },
@@ -197,7 +246,9 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                     Expanded(
                       child: TextField(
                         controller: qtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(labelText: 'Qty'),
                       ),
                     ),
@@ -205,7 +256,9 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                     Expanded(
                       child: TextField(
                         controller: costCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(labelText: 'Cost'),
                       ),
                     ),
@@ -215,13 +268,15 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                         final c = double.tryParse(costCtrl.text) ?? 0;
                         if (q <= 0) return;
                         setState(() {
-                          items.add(PurchaseOrderItem(
-                            productId: selectedProd.id,
-                            name: selectedProd.name,
-                            unit: selectedProd.unit,
-                            qty: q,
-                            costPrice: c,
-                          ));
+                          items.add(
+                            PurchaseOrderItem(
+                              productId: selectedProd.id,
+                              name: selectedProd.name,
+                              unit: selectedProd.unit,
+                              qty: q,
+                              costPrice: c,
+                            ),
+                          );
                         });
                       },
                       icon: const Icon(Icons.add),
@@ -238,10 +293,13 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                         for (int i = 0; i < items.length; i++)
                           ListTile(
                             dense: true,
-                            title: Text('${items[i].name} (${items[i].qty} ${items[i].unit} x ${items[i].costPrice})'),
+                            title: Text(
+                              '${items[i].name} (${items[i].qty} ${items[i].unit} x ${items[i].costPrice})',
+                            ),
                             trailing: IconButton(
                               icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => setState(() => items.removeAt(i)),
+                              onPressed: () =>
+                                  setState(() => items.removeAt(i)),
                             ),
                           ),
                       ],
@@ -258,9 +316,12 @@ class PurchaseOrdersScreen extends ConsumerWidget {
                   onPressed: items.isEmpty
                       ? null
                       : () async {
-                          await ref.read(purchaseOrdersProvider.notifier).createPo(
+                          await ref
+                              .read(purchaseOrdersProvider.notifier)
+                              .createPo(
                                 supplierId: selectedSupplier?.id,
-                                supplierName: selectedSupplier?.name ?? 'Direct Supplier',
+                                supplierName:
+                                    selectedSupplier?.name ?? 'Direct Supplier',
                                 items: items,
                                 receiveImmediately: receiveNow,
                                 paidAmount: total,

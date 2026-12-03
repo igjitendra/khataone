@@ -26,9 +26,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddPartyDialog(context),
         icon: const Icon(Icons.person_add),
-        label: Text(_kind == 'customer'
-            ? (s.isHi ? 'नया ग्राहक' : 'Add Customer')
-            : (s.isHi ? 'नया सप्लायर' : 'Add Supplier')),
+        label: Text(
+          _kind == 'customer'
+              ? (s.isHi ? 'नया ग्राहक' : 'Add Customer')
+              : (s.isHi ? 'नया सप्लायर' : 'Add Supplier'),
+        ),
       ),
       body: partiesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -47,20 +49,28 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                     ButtonSegment(value: 'supplier', label: Text(s.suppliers)),
                   ],
                   selected: {_kind},
-                  onSelectionChanged: (val) => setState(() => _kind = val.first),
+                  onSelectionChanged: (val) =>
+                      setState(() => _kind = val.first),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 child: Card(
                   child: ListTile(
-                    title: Text(_kind == 'customer' ? s.customers : s.suppliers),
+                    title: Text(
+                      _kind == 'customer' ? s.customers : s.suppliers,
+                    ),
                     trailing: Text(
                       '$symbol${totalBal.toStringAsFixed(2)}',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: _kind == 'customer' ? KhataColors.emerald : KhataColors.accentCoral,
+                        color: _kind == 'customer'
+                            ? KhataColors.emerald
+                            : KhataColors.accentCoral,
                       ),
                     ),
                   ),
@@ -70,7 +80,9 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                 child: filtered.isEmpty
                     ? Center(
                         child: Text(
-                          s.isHi ? 'अभी कोई खाता नहीं जुड़ा है।' : 'No parties added yet.',
+                          s.isHi
+                              ? 'अभी कोई खाता नहीं जुड़ा है।'
+                              : 'No parties added yet.',
                           style: const TextStyle(color: KhataColors.mutedSlate),
                         ),
                       )
@@ -82,7 +94,12 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                           final p = filtered[idx];
                           return Card(
                             child: ListTile(
-                              title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              title: Text(
+                                p.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                               subtitle: Text(
                                 '${p.phone.isEmpty ? 'No phone' : p.phone}${p.gstin.isNotEmpty ? ' • GSTIN: ${p.gstin}' : ''}',
                               ),
@@ -94,14 +111,21 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15,
-                                      color: p.balance > 0 ? KhataColors.accentCoral : KhataColors.emerald,
+                                      color: p.balance > 0
+                                          ? KhataColors.accentCoral
+                                          : KhataColors.emerald,
                                     ),
                                   ),
                                   if (p.balance > 0) ...[
                                     const SizedBox(width: 8),
                                     FilledButton.tonal(
-                                      onPressed: () => _showSettleDialog(context, symbol, p),
-                                      child: Text(_kind == 'customer' ? s.paymentIn : s.paymentOut),
+                                      onPressed: () =>
+                                          _showSettleDialog(context, symbol, p),
+                                      child: Text(
+                                        _kind == 'customer'
+                                            ? s.paymentIn
+                                            : s.paymentOut,
+                                      ),
                                     ),
                                   ],
                                 ],
@@ -131,26 +155,42 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name *')),
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Name *'),
+            ),
             const SizedBox(height: 8),
-            TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone')),
+            TextField(
+              controller: phoneCtrl,
+              decoration: const InputDecoration(labelText: 'Phone'),
+            ),
             const SizedBox(height: 8),
-            TextField(controller: gstCtrl, decoration: const InputDecoration(labelText: 'GSTIN (Optional)')),
+            TextField(
+              controller: gstCtrl,
+              decoration: const InputDecoration(labelText: 'GSTIN (Optional)'),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: openBalCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'Opening Balance'),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
               final biz = await ref.read(businessProvider.future);
-              await ref.read(partiesProvider.notifier).saveParty(
+              await ref
+                  .read(partiesProvider.notifier)
+                  .saveParty(
                     PartyAccount(
                       id: '',
                       businessId: biz.id,
@@ -170,8 +210,14 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     );
   }
 
-  Future<void> _showSettleDialog(BuildContext context, String symbol, PartyAccount party) async {
-    final amtCtrl = TextEditingController(text: party.balance.toStringAsFixed(2));
+  Future<void> _showSettleDialog(
+    BuildContext context,
+    String symbol,
+    PartyAccount party,
+  ) async {
+    final amtCtrl = TextEditingController(
+      text: party.balance.toStringAsFixed(2),
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -182,12 +228,17 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
           decoration: InputDecoration(labelText: 'Amount ($symbol)'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               final amt = double.tryParse(amtCtrl.text) ?? 0;
               if (amt > 0) {
-                await ref.read(partiesProvider.notifier).settleBalance(party.id, amt);
+                await ref
+                    .read(partiesProvider.notifier)
+                    .settleBalance(party.id, amt);
               }
               if (ctx.mounted) Navigator.pop(ctx);
             },

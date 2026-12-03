@@ -14,7 +14,11 @@ class StaffPinsScreen extends ConsumerWidget {
     final pinsAsync = ref.watch(staffPinsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.isHi ? 'वैकल्पिक लोकल PIN लॉक' : 'Optional Local Staff PIN')),
+      appBar: AppBar(
+        title: Text(
+          s.isHi ? 'वैकल्पिक लोकल PIN लॉक' : 'Optional Local Staff PIN',
+        ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddPinDialog(context, ref),
         icon: const Icon(Icons.lock_outline),
@@ -45,7 +49,9 @@ class StaffPinsScreen extends ConsumerWidget {
                   Navigator.pop(context);
                 },
                 icon: const Icon(Icons.lock),
-                label: Text(s.isHi ? 'अभी स्क्रीन लॉक करें' : 'Lock Counter Screen Now'),
+                label: Text(
+                  s.isHi ? 'अभी स्क्रीन लॉक करें' : 'Lock Counter Screen Now',
+                ),
               ),
               const SizedBox(height: 14),
             ],
@@ -56,13 +62,22 @@ class StaffPinsScreen extends ConsumerWidget {
                   child: ListTile(
                     leading: const CircleAvatar(
                       backgroundColor: Color(0x1F1D254C),
-                      child: Icon(Icons.badge_outlined, color: KhataColors.brandNavy),
+                      child: Icon(
+                        Icons.badge_outlined,
+                        color: KhataColors.brandNavy,
+                      ),
                     ),
-                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text('Role: ${p.role.toUpperCase()} • PIN stored as SHA-256 locally'),
+                    title: Text(
+                      p.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Role: ${p.role.toUpperCase()} • PIN stored as SHA-256 locally',
+                    ),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
-                      onPressed: () => ref.read(staffPinsProvider.notifier).deletePin(p.id),
+                      onPressed: () =>
+                          ref.read(staffPinsProvider.notifier).deletePin(p.id),
                     ),
                   ),
                 ),
@@ -86,7 +101,10 @@ class StaffPinsScreen extends ConsumerWidget {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name *')),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Name *'),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 value: role,
@@ -109,15 +127,18 @@ class StaffPinsScreen extends ConsumerWidget {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty || pinCtrl.text.trim().length < 4) return;
-                await ref.read(staffPinsProvider.notifier).addPin(
-                      nameCtrl.text.trim(),
-                      role,
-                      pinCtrl.text.trim(),
-                    );
+                if (nameCtrl.text.trim().isEmpty ||
+                    pinCtrl.text.trim().length < 4)
+                  return;
+                await ref
+                    .read(staffPinsProvider.notifier)
+                    .addPin(nameCtrl.text.trim(), role, pinCtrl.text.trim());
                 if (ctx.mounted) Navigator.pop(ctx);
               },
               child: const Text('Save PIN'),

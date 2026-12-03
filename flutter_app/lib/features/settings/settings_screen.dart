@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -75,45 +76,118 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     DropdownMenuItem(value: l.code, child: Text(l.label)),
                 ],
                 onChanged: (v) {
-                  if (v != null) ref.read(localeProvider.notifier).state = v;
+                  if (v != null) setAppLocale(ref, v);
                 },
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                tileColor: Theme.of(context).cardTheme.color,
+                leading: const Icon(Icons.playlist_add_check_rounded),
+                title: Text(
+                  s.isHi
+                      ? 'बिज़नेस कैटेगरी व तैयार लिस्ट'
+                      : 'Business Niche & Ready Product List',
+                ),
+                subtitle: Text(
+                  s.isHi
+                      ? 'दुकान की कैटेगरी बदलें या तैयार प्रोडक्ट्स जोड़ें'
+                      : 'Pick items from 23 business niche templates',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/ready-list'),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                tileColor: Theme.of(context).cardTheme.color,
+                leading: const Icon(Icons.auto_fix_high_outlined),
+                title: Text(
+                  s.isHi
+                      ? 'दुकान सेटअप विज़ार्ड फिर चलाएँ'
+                      : 'Re-run Onboarding Setup Wizard',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/onboarding'),
               ),
               const SizedBox(height: 18),
 
-              Text(s.isHi ? 'दुकान की जानकारी' : 'Business Profile',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(
+                s.isHi ? 'दुकान की जानकारी' : 'Business Profile',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Shop Name')),
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(labelText: 'Shop Name'),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone')),
+              TextField(
+                controller: _phoneCtrl,
+                decoration: const InputDecoration(labelText: 'Phone'),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: _addrCtrl, decoration: const InputDecoration(labelText: 'Address')),
+              TextField(
+                controller: _addrCtrl,
+                decoration: const InputDecoration(labelText: 'Address'),
+              ),
               const SizedBox(height: 10),
               DropdownButtonFormField<TaxMode>(
                 value: _taxMode,
                 decoration: const InputDecoration(labelText: 'Tax Mode'),
                 items: const [
-                  DropdownMenuItem(value: TaxMode.indiaGst, child: Text('India GST')),
-                  DropdownMenuItem(value: TaxMode.uaeVat, child: Text('UAE VAT')),
-                  DropdownMenuItem(value: TaxMode.saudiZatca, child: Text('Saudi ZATCA')),
+                  DropdownMenuItem(
+                    value: TaxMode.indiaGst,
+                    child: Text('India GST'),
+                  ),
+                  DropdownMenuItem(
+                    value: TaxMode.uaeVat,
+                    child: Text('UAE VAT'),
+                  ),
+                  DropdownMenuItem(
+                    value: TaxMode.saudiZatca,
+                    child: Text('Saudi ZATCA'),
+                  ),
                   DropdownMenuItem(value: TaxMode.none, child: Text('No Tax')),
                 ],
-                onChanged: (v) => setState(() => _taxMode = v ?? TaxMode.indiaGst),
+                onChanged: (v) =>
+                    setState(() => _taxMode = v ?? TaxMode.indiaGst),
               ),
               const SizedBox(height: 10),
-              TextField(controller: _gstCtrl, decoration: const InputDecoration(labelText: 'GSTIN / VAT ID')),
+              TextField(
+                controller: _gstCtrl,
+                decoration: const InputDecoration(labelText: 'GSTIN / VAT ID'),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: _upiCtrl, decoration: const InputDecoration(labelText: 'UPI ID (for QR Pay)')),
+              TextField(
+                controller: _upiCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'UPI ID (for QR Pay)',
+                ),
+              ),
               const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: () async {
                   final gst = _gstCtrl.text.trim().toUpperCase();
                   if (gst.isNotEmpty && !db.native.validateGstin(gst)) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Warning: GSTIN format does not match 15-char standard.')),
+                      const SnackBar(
+                        content: Text(
+                          'Warning: GSTIN format does not match 15-char standard.',
+                        ),
+                      ),
                     );
                   }
-                  await ref.read(businessProvider.notifier).updateProfile(
+                  await ref
+                      .read(businessProvider.notifier)
+                      .updateProfile(
                         biz.copyWith(
                           name: _nameCtrl.text.trim(),
                           phone: _phoneCtrl.text.trim(),
@@ -125,25 +199,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       );
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved locally')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Saved locally')),
+                    );
                   }
                 },
                 icon: const Icon(Icons.save),
-                label: Text(s.isHi ? 'प्रोफाइल सेव करें' : 'Save Business Profile'),
+                label: Text(
+                  s.isHi ? 'प्रोफाइल सेव करें' : 'Save Business Profile',
+                ),
               ),
 
               const Divider(height: 32),
-              Text(s.backupRestore, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(
+                s.backupRestore,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () async {
                   final path = await db.exportBestAvailableBackup();
-                  await Share.shareXFiles([XFile(path)], text: 'KhataOne Offline Backup');
+                  await Share.shareXFiles([
+                    XFile(path),
+                  ], text: 'KhataOne Offline Backup');
                 },
                 icon: const Icon(Icons.download),
-                label: Text(db.native.isLoaded
-                    ? 'Export Zstd Backup (.khataone)'
-                    : (s.isHi ? 'ऑफ़लाइन बैकअप एक्सपोर्ट / शेयर करें' : 'Export & Share Offline Backup')),
+                label: Text(
+                  db.native.isLoaded
+                      ? 'Export Zstd Backup (.khataone)'
+                      : (s.isHi
+                            ? 'ऑफ़लाइन बैकअप एक्सपोर्ट / शेयर करें'
+                            : 'Export & Share Offline Backup'),
+                ),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -176,14 +266,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   }
                 },
                 icon: const Icon(Icons.restore),
-                label: Text(s.isHi ? 'बैकअप फ़ाइल से रीस्टोर करें' : 'Restore from .JSON / .khataone Backup'),
+                label: Text(
+                  s.isHi
+                      ? 'बैकअप फ़ाइल से रीस्टोर करें'
+                      : 'Restore from .JSON / .khataone Backup',
+                ),
               ),
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.memory),
                 title: const Text('Rust Native Core Engine (FFI)'),
-                subtitle: Text(db.native.isLoaded ? 'Active (libkhataone_core loaded)' : 'Fallback Mode (sqflite FFI)'),
+                subtitle: Text(
+                  db.native.isLoaded
+                      ? 'Active (libkhataone_core loaded)'
+                      : 'Fallback Mode (sqflite FFI)',
+                ),
               ),
             ],
           );

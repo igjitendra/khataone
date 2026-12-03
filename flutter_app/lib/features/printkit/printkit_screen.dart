@@ -58,7 +58,8 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
     final biz = ref.watch(businessProvider).valueOrNull;
     final symbol = biz?.currencySymbol ?? '₹';
     final products = ref.watch(productsProvider).valueOrNull ?? [];
-    final product = _selectedProduct ?? (products.isNotEmpty ? products.first : null);
+    final product =
+        _selectedProduct ?? (products.isNotEmpty ? products.first : null);
     final db = ref.watch(khataDbProvider);
 
     return Scaffold(
@@ -66,8 +67,10 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(s.isHi ? 'प्रिंटकिट टेम्पलेट चुनें' : 'PrintKit Studio Template',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text(
+            s.isHi ? 'प्रिंटकिट टेम्पलेट चुनें' : 'PrintKit Studio Template',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 8),
           SegmentedButton<String>(
             segments: const [
@@ -83,13 +86,21 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
           if (_template == 'barcode' && products.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               value: product?.id,
-              decoration: InputDecoration(labelText: s.isHi ? 'प्रोडक्ट चुनें' : 'Select Product'),
+              decoration: InputDecoration(
+                labelText: s.isHi ? 'प्रोडक्ट चुनें' : 'Select Product',
+              ),
               items: [
                 for (final p in products)
-                  DropdownMenuItem(value: p.id, child: Text('${p.name} ($symbol${p.sellPrice})')),
+                  DropdownMenuItem(
+                    value: p.id,
+                    child: Text('${p.name} ($symbol${p.sellPrice})'),
+                  ),
               ],
               onChanged: (id) {
-                setState(() => _selectedProduct = products.firstWhere((e) => e.id == id));
+                setState(
+                  () =>
+                      _selectedProduct = products.firstWhere((e) => e.id == id),
+                );
               },
             ),
             const SizedBox(height: 12),
@@ -116,19 +127,24 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
               if (_template == 'barcode') ...[
                 Text('${s.isHi ? 'प्रतियाँ' : 'Copies'}: $_copies'),
                 IconButton(
-                  onPressed: () => setState(() => _copies = (_copies - 1).clamp(1, 50)),
+                  onPressed: () =>
+                      setState(() => _copies = (_copies - 1).clamp(1, 50)),
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
                 IconButton(
-                  onPressed: () => setState(() => _copies = (_copies + 1).clamp(1, 50)),
+                  onPressed: () =>
+                      setState(() => _copies = (_copies + 1).clamp(1, 50)),
                   icon: const Icon(Icons.add_circle_outline),
                 ),
                 const SizedBox(width: 8),
               ],
               FilledButton.icon(
-                onPressed: () => _printCurrentTemplatePdf(biz, symbol, product, db),
+                onPressed: () =>
+                    _printCurrentTemplatePdf(biz, symbol, product, db),
                 icon: const Icon(Icons.print),
-                label: Text(s.isHi ? 'PDF प्रिंट / सेव करें' : 'Print / Save PDF'),
+                label: Text(
+                  s.isHi ? 'PDF प्रिंट / सेव करें' : 'Print / Save PDF',
+                ),
               ),
             ],
           ),
@@ -136,8 +152,12 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
           const Divider(height: 32),
 
           // Thermal Hardware Config (saved to SQLite)
-          Text(s.isHi ? 'थर्मल प्रिंटर सेटअप (Wi-Fi / LAN पोर्ट 9100)' : 'Thermal Printer Setup (Wi-Fi / LAN)',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text(
+            s.isHi
+                ? 'थर्मल प्रिंटर सेटअप (Wi-Fi / LAN पोर्ट 9100)'
+                : 'Thermal Printer Setup (Wi-Fi / LAN)',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -196,7 +216,9 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
                     );
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Printer settings saved!')),
+                        const SnackBar(
+                          content: Text('Printer settings saved!'),
+                        ),
                       );
                     }
                   },
@@ -219,21 +241,46 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
     );
   }
 
-  Widget _buildTemplatePreview(BusinessProfile? biz, String symbol, ProductItem? product, KhataOfflineDb db) {
+  Widget _buildTemplatePreview(
+    BusinessProfile? biz,
+    String symbol,
+    ProductItem? product,
+    KhataOfflineDb db,
+  ) {
     final shopName = biz?.name ?? 'KhataOne';
     if (_template == 'upi_standee') {
       final upi = biz?.upiId.isNotEmpty == true ? biz!.upiId : 'shop@upi';
       final uri = db.native.buildUpiQr(upi, shopName, 0.0, 'PAY');
       return Column(
         children: [
-          Text(shopName, style: const TextStyle(color: KhataColors.brandNavy, fontWeight: FontWeight.w900, fontSize: 16)),
+          Text(
+            shopName,
+            style: const TextStyle(
+              color: KhataColors.brandNavy,
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+            ),
+          ),
           const SizedBox(height: 6),
-          const Text('SCAN & PAY VIA ANY UPI APP',
-              style: TextStyle(color: KhataColors.emerald, fontWeight: FontWeight.w800, fontSize: 11)),
+          const Text(
+            'SCAN & PAY VIA ANY UPI APP',
+            style: TextStyle(
+              color: KhataColors.emerald,
+              fontWeight: FontWeight.w800,
+              fontSize: 11,
+            ),
+          ),
           const SizedBox(height: 8),
           QrImageView(data: uri, size: 130, backgroundColor: Colors.white),
           const SizedBox(height: 6),
-          Text(upi, style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            upi,
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       );
     }
@@ -242,70 +289,142 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: KhataColors.accentCoral, borderRadius: BorderRadius.circular(6)),
-            child: const Text('SPECIAL STORE OFFER',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
+            decoration: BoxDecoration(
+              color: KhataColors.accentCoral,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              'SPECIAL STORE OFFER',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 11,
+              ),
+            ),
           ),
           const SizedBox(height: 10),
-          Text(shopName, style: const TextStyle(color: KhataColors.brandNavy, fontSize: 20, fontWeight: FontWeight.w900)),
+          Text(
+            shopName,
+            style: const TextStyle(
+              color: KhataColors.brandNavy,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
           const SizedBox(height: 6),
-          const Text('Fresh Arrivals & Great Prices Every Day!',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.black87, fontSize: 13)),
+          const Text(
+            'Fresh Arrivals & Great Prices Every Day!',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.black87, fontSize: 13),
+          ),
           if (biz?.phone.isNotEmpty == true) ...[
             const SizedBox(height: 8),
-            Text('Call / WhatsApp: ${biz!.phone}', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+            Text(
+              'Call / WhatsApp: ${biz!.phone}',
+              style: const TextStyle(color: Colors.black54, fontSize: 11),
+            ),
           ],
         ],
       );
     }
     if (product == null) {
-      return const Text('Add a product first to preview label.', style: TextStyle(color: Colors.black54));
+      return const Text(
+        'Add a product first to preview label.',
+        style: TextStyle(color: Colors.black54),
+      );
     }
     return Column(
       children: [
-        Text(shopName, style: const TextStyle(color: Colors.black54, fontSize: 11, fontWeight: FontWeight.w600)),
+        Text(
+          shopName,
+          style: const TextStyle(
+            color: Colors.black54,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: 4),
-        Text(product.name,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w800)),
+        Text(
+          product.name,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 8),
         QrImageView(
           data: product.barcode.isNotEmpty ? product.barcode : product.sku,
           size: 92,
           backgroundColor: Colors.white,
         ),
-        Text(product.barcode.isNotEmpty ? product.barcode : product.sku,
-            style: const TextStyle(color: Colors.black87, fontSize: 11, letterSpacing: 1.2)),
+        Text(
+          product.barcode.isNotEmpty ? product.barcode : product.sku,
+          style: const TextStyle(
+            color: Colors.black87,
+            fontSize: 11,
+            letterSpacing: 1.2,
+          ),
+        ),
         const SizedBox(height: 6),
-        Text('MRP $symbol${product.sellPrice.toStringAsFixed(2)}',
-            style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w900)),
+        Text(
+          'MRP $symbol${product.sellPrice.toStringAsFixed(2)}',
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
       ],
     );
   }
 
-  Future<void> _printCurrentTemplatePdf(BusinessProfile? biz, String symbol, ProductItem? p, KhataOfflineDb db) async {
+  Future<void> _printCurrentTemplatePdf(
+    BusinessProfile? biz,
+    String symbol,
+    ProductItem? p,
+    KhataOfflineDb db,
+  ) async {
     final doc = pw.Document();
     final shopName = biz?.name ?? 'KhataOne';
     if (_template == 'barcode' && p != null) {
       for (int i = 0; i < _copies; i++) {
         doc.addPage(
           pw.Page(
-            pageFormat: const PdfPageFormat(50 * PdfPageFormat.mm, 30 * PdfPageFormat.mm, marginAll: 2 * PdfPageFormat.mm),
+            pageFormat: const PdfPageFormat(
+              50 * PdfPageFormat.mm,
+              30 * PdfPageFormat.mm,
+              marginAll: 2 * PdfPageFormat.mm,
+            ),
             build: (_) => pw.Center(
               child: pw.Column(
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
                   pw.Text(shopName, style: const pw.TextStyle(fontSize: 7)),
-                  pw.Text(p.name, style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    p.name,
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                   pw.SizedBox(height: 2),
                   pw.BarcodeWidget(
                     barcode: pw.Barcode.code128(),
-                    data: p.barcode.isNotEmpty ? p.barcode : p.id.substring(0, 8),
+                    data: p.barcode.isNotEmpty
+                        ? p.barcode
+                        : p.id.substring(0, 8),
                     width: 40 * PdfPageFormat.mm,
                     height: 10 * PdfPageFormat.mm,
                   ),
-                  pw.Text('$symbol${p.sellPrice.toStringAsFixed(2)}',
-                      style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    '$symbol${p.sellPrice.toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                      fontSize: 11,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -321,16 +440,33 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
             child: pw.Column(
               mainAxisAlignment: pw.MainAxisAlignment.center,
               children: [
-                pw.Text(shopName, style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold)),
+                pw.Text(
+                  shopName,
+                  style: pw.TextStyle(
+                    fontSize: 24,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
                 pw.SizedBox(height: 12),
                 if (_template == 'upi_standee') ...[
                   pw.Text('SCAN & PAY VIA UPI'),
                   pw.SizedBox(height: 12),
-                  pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: uri, width: 160, height: 160),
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: uri,
+                    width: 160,
+                    height: 160,
+                  ),
                   pw.SizedBox(height: 10),
                   pw.Text(upi),
                 ] else ...[
-                  pw.Text('SPECIAL STORE OFFER', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    'SPECIAL STORE OFFER',
+                    style: pw.TextStyle(
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                   pw.SizedBox(height: 8),
                   pw.Text('Visit us for fresh stock and best prices!'),
                 ],
@@ -346,7 +482,9 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
   Future<void> _sendLanTestPrint() async {
     final ip = _ipCtrl.text.trim();
     if (ip.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter printer IP first.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Enter printer IP first.')));
       return;
     }
     setState(() => _sending = true);
@@ -356,18 +494,22 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
         int.tryParse(_portCtrl.text.trim()) ?? 9100,
         timeout: const Duration(seconds: 3),
       );
-      final bizName = ref.read(businessProvider).valueOrNull?.name ?? 'KhataOne';
+      final bizName =
+          ref.read(businessProvider).valueOrNull?.name ?? 'KhataOne';
       socket.add([0x1B, 0x40, 0x1B, 0x61, 0x01]);
       socket.write('$bizName\nKhataOne ESC/POS Test OK ($_cols cols)\n\n\n');
       socket.add([0x1D, 0x56, 0x41, 0x03]);
       await socket.flush();
       await socket.close();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Test print sent!')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Test print sent!')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Printer connection failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Printer connection failed: $e')),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);

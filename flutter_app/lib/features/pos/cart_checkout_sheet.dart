@@ -34,7 +34,9 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     final totals = ref.watch(cartTotalsProvider);
     final parties = ref.watch(partiesProvider).valueOrNull ?? [];
     final customers = parties.where((p) => p.kind == 'customer').toList();
-    final activeOffers = (ref.watch(offersProvider).valueOrNull ?? []).where((o) => o.isActive).toList();
+    final activeOffers = (ref.watch(offersProvider).valueOrNull ?? [])
+        .where((o) => o.isActive)
+        .toList();
 
     return Column(
       children: [
@@ -45,7 +47,10 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
             children: [
               Text(
                 '${s.cart} (${cart.totalItemsCount})',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const Spacer(),
               if (cart.lines.isNotEmpty)
@@ -79,15 +84,23 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                     prefixIcon: const Icon(Icons.person_outline, size: 18),
                   ),
                   items: [
-                    DropdownMenuItem<String?>(value: null, child: Text(s.walkInCustomer)),
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(s.walkInCustomer),
+                    ),
                     for (final c in customers)
                       DropdownMenuItem<String?>(
                         value: c.id,
-                        child: Text('${c.name} (${c.phone})', overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          '${c.name} (${c.phone})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                   onChanged: (id) {
-                    final found = id == null ? null : customers.firstWhere((c) => c.id == id);
+                    final found = id == null
+                        ? null
+                        : customers.firstWhere((c) => c.id == id);
                     ref.read(cartProvider.notifier).selectCustomer(found);
                   },
                 ),
@@ -97,7 +110,8 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                 FilterChip(
                   label: const Text('IGST'),
                   selected: cart.isInterstate,
-                  onSelected: (v) => ref.read(cartProvider.notifier).setInterstate(v),
+                  onSelected: (v) =>
+                      ref.read(cartProvider.notifier).setInterstate(v),
                 ),
               ],
             ],
@@ -119,7 +133,8 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   child: ChoiceChip(
                     label: Text(dt.$2, style: const TextStyle(fontSize: 12)),
                     selected: cart.docType == dt.$1,
-                    onSelected: (_) => ref.read(cartProvider.notifier).setDocType(dt.$1),
+                    onSelected: (_) =>
+                        ref.read(cartProvider.notifier).setDocType(dt.$1),
                   ),
                 ),
             ],
@@ -136,13 +151,17 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   itemCount: cart.lines.length,
                   separatorBuilder: (_, __) => const Divider(height: 12),
                   itemBuilder: (_, i) {
                     final line = cart.lines[i];
                     final lineTotal = totals.lineTaxes[i].lineTotal;
-                    final hasTierApplied = line.unitPrice < line.product.sellPrice;
+                    final hasTierApplied =
+                        line.unitPrice < line.product.sellPrice;
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,29 +171,45 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                           children: [
                             Expanded(
                               child: InkWell(
-                                onTap: () => _showLineDiscountDialog(context, line, symbol),
+                                onTap: () => _showLineDiscountDialog(
+                                  context,
+                                  line,
+                                  symbol,
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
                                       children: [
                                         Flexible(
-                                          child: Text(line.product.name,
-                                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          child: Text(
+                                            line.product.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
                                         ),
                                         if (hasTierApplied) ...[
                                           const SizedBox(width: 6),
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: KhataColors.emerald.withOpacity(0.14),
-                                              borderRadius: BorderRadius.circular(4),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 5,
+                                              vertical: 1,
                                             ),
-                                            child: const Text('TIER',
-                                                style: TextStyle(
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: KhataColors.emerald)),
+                                            decoration: BoxDecoration(
+                                              color: KhataColors.emerald
+                                                  .withOpacity(0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: const Text(
+                                              'TIER',
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w800,
+                                                color: KhataColors.emerald,
+                                              ),
+                                            ),
                                           ),
                                         ],
                                       ],
@@ -183,37 +218,55 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                                       '$symbol${line.unitPrice.toStringAsFixed(2)} / ${line.product.unit}'
                                       '${line.product.taxRate > 0 ? ' • ${line.product.taxRate.toStringAsFixed(0)}% tax' : ''}'
                                       '${line.discountAmount > 0 ? ' • -$symbol${line.discountAmount.toStringAsFixed(0)} disc' : ''}',
-                                      style: const TextStyle(fontSize: 12, color: KhataColors.mutedSlate),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: KhataColors.mutedSlate,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.remove_circle_outline, size: 20),
-                              onPressed: () =>
-                                  ref.read(cartProvider.notifier).updateQty(line.product.id, line.qty - 1),
+                              icon: const Icon(
+                                Icons.remove_circle_outline,
+                                size: 20,
+                              ),
+                              onPressed: () => ref
+                                  .read(cartProvider.notifier)
+                                  .updateQty(line.product.id, line.qty - 1),
                             ),
                             Text(
-                              line.qty.toStringAsFixed(line.qty % 1 == 0 ? 0 : 1),
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              line.qty.toStringAsFixed(
+                                line.qty % 1 == 0 ? 0 : 1,
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.add_circle_outline, size: 20),
-                              onPressed: () =>
-                                  ref.read(cartProvider.notifier).updateQty(line.product.id, line.qty + 1),
+                              icon: const Icon(
+                                Icons.add_circle_outline,
+                                size: 20,
+                              ),
+                              onPressed: () => ref
+                                  .read(cartProvider.notifier)
+                                  .updateQty(line.product.id, line.qty + 1),
                             ),
                             SizedBox(
                               width: 72,
                               child: Text(
                                 '$symbol${lineTotal.toStringAsFixed(2)}',
                                 textAlign: TextAlign.right,
-                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        if (line.product.packUnit.isNotEmpty && line.product.packSize > 1)
+                        if (line.product.packUnit.isNotEmpty &&
+                            line.product.packSize > 1)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: ActionChip(
@@ -223,7 +276,9 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                                     : 'Switch to ${line.product.packUnit}',
                                 style: const TextStyle(fontSize: 11),
                               ),
-                              onPressed: () => ref.read(cartProvider.notifier).togglePackMode(line.product.id),
+                              onPressed: () => ref
+                                  .read(cartProvider.notifier)
+                                  .togglePackMode(line.product.id),
                             ),
                           ),
                       ],
@@ -246,13 +301,19 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                       padding: const EdgeInsets.only(right: 6),
                       child: ActionChip(
                         avatar: const Icon(Icons.local_offer, size: 14),
-                        label: Text('${o.title} (${o.discountPct.toStringAsFixed(0)}%)',
-                            style: const TextStyle(fontSize: 11)),
+                        label: Text(
+                          '${o.title} (${o.discountPct.toStringAsFixed(0)}%)',
+                          style: const TextStyle(fontSize: 11),
+                        ),
                         onPressed: () {
                           final preDisc = totals.subtotal + totals.taxTotal;
                           if (preDisc < o.minBillAmount) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Requires min bill $symbol${o.minBillAmount.toStringAsFixed(0)}')),
+                              SnackBar(
+                                content: Text(
+                                  'Requires min bill $symbol${o.minBillAmount.toStringAsFixed(0)}',
+                                ),
+                              ),
                             );
                             return;
                           }
@@ -287,22 +348,46 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                _SummaryRow(s.subtotal, '$symbol${totals.subtotal.toStringAsFixed(2)}'),
+                _SummaryRow(
+                  s.subtotal,
+                  '$symbol${totals.subtotal.toStringAsFixed(2)}',
+                ),
                 if (totals.discountTotal > 0)
-                  _SummaryRow(s.discount, '-$symbol${totals.discountTotal.toStringAsFixed(2)}'),
+                  _SummaryRow(
+                    s.discount,
+                    '-$symbol${totals.discountTotal.toStringAsFixed(2)}',
+                  ),
                 if (totals.cgstTotal > 0) ...[
-                  _SummaryRow('CGST', '$symbol${totals.cgstTotal.toStringAsFixed(2)}'),
-                  _SummaryRow('SGST', '$symbol${totals.sgstTotal.toStringAsFixed(2)}'),
+                  _SummaryRow(
+                    'CGST',
+                    '$symbol${totals.cgstTotal.toStringAsFixed(2)}',
+                  ),
+                  _SummaryRow(
+                    'SGST',
+                    '$symbol${totals.sgstTotal.toStringAsFixed(2)}',
+                  ),
                 ],
                 if (totals.igstTotal > 0)
-                  _SummaryRow('IGST / Tax', '$symbol${totals.igstTotal.toStringAsFixed(2)}'),
+                  _SummaryRow(
+                    'IGST / Tax',
+                    '$symbol${totals.igstTotal.toStringAsFixed(2)}',
+                  ),
                 if (totals.roundOff.abs() > 0.001)
-                  _SummaryRow(s.roundOff, '$symbol${totals.roundOff.toStringAsFixed(2)}'),
+                  _SummaryRow(
+                    s.roundOff,
+                    '$symbol${totals.roundOff.toStringAsFixed(2)}',
+                  ),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(s.grandTotal, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text(
+                      s.grandTotal,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     Text(
                       '$symbol${totals.grandTotal.toStringAsFixed(2)}',
                       style: const TextStyle(
@@ -318,14 +403,18 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: _saving ? null : () => _completeCheckout(printReceipt: false),
+                        onPressed: _saving
+                            ? null
+                            : () => _completeCheckout(printReceipt: false),
                         child: Text(s.saveBill),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: _saving ? null : () => _completeCheckout(printReceipt: true),
+                        onPressed: _saving
+                            ? null
+                            : () => _completeCheckout(printReceipt: true),
                         icon: const Icon(Icons.print),
                         label: Text(s.saveAndPrint),
                       ),
@@ -340,8 +429,14 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     );
   }
 
-  Future<void> _showLineDiscountDialog(BuildContext context, CartLine line, String symbol) async {
-    final ctrl = TextEditingController(text: line.discountAmount.toStringAsFixed(0));
+  Future<void> _showLineDiscountDialog(
+    BuildContext context,
+    CartLine line,
+    String symbol,
+  ) async {
+    final ctrl = TextEditingController(
+      text: line.discountAmount.toStringAsFixed(0),
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -352,10 +447,15 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           decoration: InputDecoration(labelText: 'Discount Amount ($symbol)'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
-              ref.read(cartProvider.notifier).updateLineDiscount(
+              ref
+                  .read(cartProvider.notifier)
+                  .updateLineDiscount(
                     line.product.id,
                     double.tryParse(ctrl.text) ?? 0,
                   );
@@ -377,7 +477,9 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
 
     setState(() => _saving = true);
     try {
-      final paid = (cart.docType != 'invoice' || _paymentMode == 'due') ? 0.0 : totals.grandTotal;
+      final paid = (cart.docType != 'invoice' || _paymentMode == 'due')
+          ? 0.0
+          : totals.grandTotal;
       final db = ref.read(khataDbProvider);
       final inv = await db.saveInvoice(
         biz: biz,
@@ -404,7 +506,11 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           if (sent) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Bill ${inv.billNo} printed on thermal printer (${cfg.ip})')),
+                SnackBar(
+                  content: Text(
+                    'Bill ${inv.billNo} printed on thermal printer (${cfg.ip})',
+                  ),
+                ),
               );
             }
             return;
@@ -432,7 +538,11 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         cols: cfg.cols,
         kickDrawer: cfg.kickDrawer,
       );
-      final socket = await Socket.connect(cfg.ip, cfg.port, timeout: const Duration(seconds: 2));
+      final socket = await Socket.connect(
+        cfg.ip,
+        cfg.port,
+        timeout: const Duration(seconds: 2),
+      );
       socket.add(bytes);
       await socket.flush();
       await socket.close();
@@ -442,7 +552,10 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     }
   }
 
-  Future<void> _showSuccessDialog(BusinessProfile biz, InvoiceRecord inv) async {
+  Future<void> _showSuccessDialog(
+    BusinessProfile biz,
+    InvoiceRecord inv,
+  ) async {
     final db = ref.read(khataDbProvider);
     final upiUri = biz.upiId.isNotEmpty
         ? db.native.buildUpiQr(biz.upiId, biz.name, inv.grandTotal, inv.billNo)
@@ -460,7 +573,9 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Total: ${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)} (${inv.status.toUpperCase()})'),
+            Text(
+              'Total: ${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)} (${inv.status.toUpperCase()})',
+            ),
             if (upiUri.isNotEmpty && inv.dueAmount <= 0) ...[
               const SizedBox(height: 12),
               QrImageView(data: upiUri, size: 150),
@@ -469,7 +584,10 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Done'),
+          ),
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(ctx);
@@ -491,10 +609,17 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Center(
-              child: pw.Text(biz.name, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+              child: pw.Text(
+                biz.name,
+                style: pw.TextStyle(
+                  fontSize: 18,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
             ),
             if (biz.address.isNotEmpty) pw.Center(child: pw.Text(biz.address)),
-            if (biz.gstin.isNotEmpty) pw.Center(child: pw.Text('GSTIN: ${biz.gstin}')),
+            if (biz.gstin.isNotEmpty)
+              pw.Center(child: pw.Text('GSTIN: ${biz.gstin}')),
             pw.Divider(),
             pw.Text('Bill No: ${inv.billNo}   |   Party: ${inv.partyName}'),
             pw.SizedBox(height: 8),
@@ -502,15 +627,24 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Expanded(child: pw.Text('${item.name} (${item.qty} ${item.unit} x ${item.unitPrice})')),
-                  pw.Text('${biz.currencySymbol}${item.lineTotal.toStringAsFixed(2)}'),
+                  pw.Expanded(
+                    child: pw.Text(
+                      '${item.name} (${item.qty} ${item.unit} x ${item.unitPrice})',
+                    ),
+                  ),
+                  pw.Text(
+                    '${biz.currencySymbol}${item.lineTotal.toStringAsFixed(2)}',
+                  ),
                 ],
               ),
             pw.Divider(),
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('Grand Total', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text(
+                  'Grand Total',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
                 pw.Text(
                   '${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)}',
                   style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
@@ -537,8 +671,14 @@ class _SummaryRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: KhataColors.mutedSlate)),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: KhataColors.mutedSlate),
+          ),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );

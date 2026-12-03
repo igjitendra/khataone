@@ -22,18 +22,42 @@ typedef _ValidateGstinDart = int Function(ffi.Pointer<Utf8>);
 typedef _SingleArgStrNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8>);
 typedef _SingleArgStrDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8>);
 
-typedef _TwoArgStrNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
-typedef _TwoArgStrDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
+typedef _TwoArgStrNative = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+);
+typedef _TwoArgStrDart = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+);
 
 typedef _UpiQrNative = ffi.Pointer<Utf8> Function(
-    ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, ffi.Double, ffi.Pointer<Utf8>);
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  ffi.Double,
+  ffi.Pointer<Utf8>,
+);
 typedef _UpiQrDart = ffi.Pointer<Utf8> Function(
-    ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, double, ffi.Pointer<Utf8>);
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  double,
+  ffi.Pointer<Utf8>,
+);
 
 typedef _ZatcaQrNative = ffi.Pointer<Utf8> Function(
-    ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, ffi.Double, ffi.Double);
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  ffi.Double,
+  ffi.Double,
+);
 typedef _ZatcaQrDart = ffi.Pointer<Utf8> Function(
-    ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, ffi.Pointer<Utf8>, double, double);
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  ffi.Pointer<Utf8>,
+  double,
+  double,
+);
 
 /// Direct C-ABI Rust FFI bridge (`libkhataone_core.so` / `.dylib` / `.dll`)
 /// with automatic pure-Dart fallback when native binary is not yet bundled.
@@ -59,14 +83,32 @@ class RustCoreNative {
       }
       final lib = _lib;
       if (lib != null) {
-        _freeStr = lib.lookupFunction<_FreeStrNative, _FreeStrDart>('khataone_free_string');
-        _validateGstin = lib.lookupFunction<_ValidateGstinNative, _ValidateGstinDart>('khataone_validate_gstin');
-        _buildUpiQr = lib.lookupFunction<_UpiQrNative, _UpiQrDart>('khataone_build_upi_qr');
-        _buildZatcaQr = lib.lookupFunction<_ZatcaQrNative, _ZatcaQrDart>('khataone_build_zatca_qr');
-        _buildEscpos = lib.lookupFunction<_SingleArgStrNative, _SingleArgStrDart>('khataone_build_escpos_receipt');
-        _hashPin = lib.lookupFunction<_SingleArgStrNative, _SingleArgStrDart>('khataone_hash_pin');
-        _exportZstd = lib.lookupFunction<_TwoArgStrNative, _TwoArgStrDart>('khataone_export_zstd_backup');
-        _restoreZstd = lib.lookupFunction<_TwoArgStrNative, _TwoArgStrDart>('khataone_restore_zstd_backup');
+        _freeStr = lib.lookupFunction<_FreeStrNative, _FreeStrDart>(
+          'khataone_free_string',
+        );
+        _validateGstin = lib
+            .lookupFunction<_ValidateGstinNative, _ValidateGstinDart>(
+              'khataone_validate_gstin',
+            );
+        _buildUpiQr = lib.lookupFunction<_UpiQrNative, _UpiQrDart>(
+          'khataone_build_upi_qr',
+        );
+        _buildZatcaQr = lib.lookupFunction<_ZatcaQrNative, _ZatcaQrDart>(
+          'khataone_build_zatca_qr',
+        );
+        _buildEscpos = lib
+            .lookupFunction<_SingleArgStrNative, _SingleArgStrDart>(
+              'khataone_build_escpos_receipt',
+            );
+        _hashPin = lib.lookupFunction<_SingleArgStrNative, _SingleArgStrDart>(
+          'khataone_hash_pin',
+        );
+        _exportZstd = lib.lookupFunction<_TwoArgStrNative, _TwoArgStrDart>(
+          'khataone_export_zstd_backup',
+        );
+        _restoreZstd = lib.lookupFunction<_TwoArgStrNative, _TwoArgStrDart>(
+          'khataone_restore_zstd_backup',
+        );
       }
     } catch (_) {
       _lib = null;
@@ -92,34 +134,55 @@ class RustCoreNative {
   bool validateGstin(String gstin) {
     final g = gstin.trim().toUpperCase();
     if (_validateGstin != null) {
-      return using((arena) => _validateGstin!(g.toNativeUtf8(allocator: arena)) == 1);
+      return using(
+        (arena) => _validateGstin!(g.toNativeUtf8(allocator: arena)) == 1,
+      );
     }
     if (g.length != 15) return false;
     return RegExp(r'^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$').hasMatch(g);
   }
 
-  String buildUpiQr(String upiId, String payeeName, double amount, String billNo) {
+  String buildUpiQr(
+    String upiId,
+    String payeeName,
+    double amount,
+    String billNo,
+  ) {
     if (_buildUpiQr != null) {
-      final res = using((arena) => _consumeJson<String>(_buildUpiQr!(
+      final res = using(
+        (arena) => _consumeJson<String>(
+          _buildUpiQr!(
             upiId.toNativeUtf8(allocator: arena),
             payeeName.toNativeUtf8(allocator: arena),
             amount,
             billNo.toNativeUtf8(allocator: arena),
-          )));
+          ),
+        ),
+      );
       if (res != null) return res;
     }
     return 'upi://pay?pa=${upiId.trim()}&pn=${Uri.encodeComponent(payeeName)}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${Uri.encodeComponent(billNo)}';
   }
 
-  String buildZatcaQr(String seller, String vatNo, String isoTs, double total, double vatTotal) {
+  String buildZatcaQr(
+    String seller,
+    String vatNo,
+    String isoTs,
+    double total,
+    double vatTotal,
+  ) {
     if (_buildZatcaQr != null) {
-      final res = using((arena) => _consumeJson<String>(_buildZatcaQr!(
+      final res = using(
+        (arena) => _consumeJson<String>(
+          _buildZatcaQr!(
             seller.toNativeUtf8(allocator: arena),
             vatNo.toNativeUtf8(allocator: arena),
             isoTs.toNativeUtf8(allocator: arena),
             total,
             vatTotal,
-          )));
+          ),
+        ),
+      );
       if (res != null) return res;
     }
     final bytes = <int>[];
@@ -130,6 +193,7 @@ class RustCoreNative {
       bytes.add(len);
       bytes.addAll(v.take(len));
     }
+
     addTag(1, seller);
     addTag(2, vatNo);
     addTag(3, isoTs);
@@ -140,34 +204,51 @@ class RustCoreNative {
 
   String hashPin(String pin) {
     if (_hashPin != null) {
-      final res = using((arena) => _consumeJson<String>(_hashPin!(pin.toNativeUtf8(allocator: arena))));
+      final res = using(
+        (arena) =>
+            _consumeJson<String>(_hashPin!(pin.toNativeUtf8(allocator: arena))),
+      );
       if (res != null) return res;
     }
-    return crypto.sha256.convert(utf8.encode('khataone:${pin.trim()}')).toString();
+    return crypto.sha256
+        .convert(utf8.encode('khataone:${pin.trim()}'))
+        .toString();
   }
 
   List<int>? buildEscposBytesNative(Map<String, dynamic> payload) {
     if (_buildEscpos == null) return null;
     final jsonStr = jsonEncode(payload);
-    final b64 = using((arena) => _consumeJson<String>(_buildEscpos!(jsonStr.toNativeUtf8(allocator: arena))));
+    final b64 = using(
+      (arena) => _consumeJson<String>(
+        _buildEscpos!(jsonStr.toNativeUtf8(allocator: arena)),
+      ),
+    );
     if (b64 == null) return null;
     return base64Decode(b64);
   }
 
   int? exportZstdBackup(String dbPath, String outPath) {
     if (_exportZstd == null) return null;
-    return using((arena) => _consumeJson<num>(_exportZstd!(
+    return using(
+      (arena) => _consumeJson<num>(
+        _exportZstd!(
           dbPath.toNativeUtf8(allocator: arena),
           outPath.toNativeUtf8(allocator: arena),
-        ))?.toInt());
+        ),
+      )?.toInt(),
+    );
   }
 
   int? restoreZstdBackup(String backupPath, String targetDbPath) {
     if (_restoreZstd == null) return null;
-    return using((arena) => _consumeJson<num>(_restoreZstd!(
+    return using(
+      (arena) => _consumeJson<num>(
+        _restoreZstd!(
           backupPath.toNativeUtf8(allocator: arena),
           targetDbPath.toNativeUtf8(allocator: arena),
-        ))?.toInt());
+        ),
+      )?.toInt(),
+    );
   }
 }
 
@@ -380,46 +461,21 @@ class KhataOfflineDb {
       'key': 'active_business_id',
       'value': bizId,
     });
-
-    // Seed 4 helpful starter items so user can test billing immediately (editable/deletable)
-    final starter = [
-      ('Masala Tea 250g', 'Beverages', 'TEA-250', '8901001001001', '0902', 'pcs', 85.0, 120.0, 5.0, 24.0),
-      ('Basmati Rice 5kg', 'Grocery', 'RICE-5K', '8901001002002', '1006', 'bag', 390.0, 480.0, 5.0, 15.0),
-      ('Cold Coffee Can', 'Beverages', 'COF-250', '8901001003003', '2202', 'can', 42.0, 60.0, 18.0, 4.0),
-      ('USB-C Fast Cable', 'Electronics', 'CBL-01', '8901001004004', '8544', 'pcs', 120.0, 249.0, 18.0, 10.0),
-    ];
-    for (final s in starter) {
-      await database.insert('products', {
-        'id': _uuid.v4(),
-        'business_id': bizId,
-        'category': s.$2,
-        'name': s.$1,
-        'sku': s.$3,
-        'barcode': s.$4,
-        'hsn_code': s.$5,
-        'unit': s.$6,
-        'pack_unit': 'box',
-        'pack_size': 12.0,
-        'cost_price': s.$7,
-        'sell_price': s.$8,
-        'mrp': s.$8,
-        'tax_rate': s.$9,
-        'tax_inclusive': 1,
-        'cess_rate': 0.0,
-        'stock_qty': s.$10,
-        'low_stock_alert': 5.0,
-        'track_expiry': 0,
-        'expiry_date': '',
-        'tiers_json': '[]',
-      });
-    }
   }
 
   Future<BusinessProfile> getActiveBusiness() async {
     final database = await db;
-    final kv = await database.query('kv_settings', where: 'key = ?', whereArgs: ['active_business_id']);
+    final kv = await database.query(
+      'kv_settings',
+      where: 'key = ?',
+      whereArgs: ['active_business_id'],
+    );
     final rows = kv.isNotEmpty
-        ? await database.query('businesses', where: 'id = ?', whereArgs: [kv.first['value']])
+        ? await database.query(
+            'businesses',
+            where: 'id = ?',
+            whereArgs: [kv.first['value']],
+          )
         : await database.query('businesses', limit: 1);
     final r = rows.first;
     return BusinessProfile(
@@ -491,41 +547,63 @@ class KhataOfflineDb {
         lowStockAlert: (r['low_stock_alert'] as num).toDouble(),
         trackExpiry: (r['track_expiry'] as int) == 1,
         expiryDate: r['expiry_date'] as String,
-        priceTiers: rawTiers.map((e) => PriceTier.fromJson(e as Map<String, dynamic>)).toList(),
+        priceTiers: rawTiers
+            .map((e) => PriceTier.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
     }).toList();
   }
 
+  Map<String, Object?> _productToRow(ProductItem item) {
+    final id = item.id.isEmpty ? _uuid.v4() : item.id;
+    return {
+      'id': id,
+      'business_id': item.businessId,
+      'category': item.category,
+      'name': item.name,
+      'sku': item.sku,
+      'barcode': item.barcode,
+      'hsn_code': item.hsnCode,
+      'unit': item.unit,
+      'pack_unit': item.packUnit,
+      'pack_size': item.packSize,
+      'cost_price': item.costPrice,
+      'sell_price': item.sellPrice,
+      'mrp': item.mrp,
+      'tax_rate': item.taxRate,
+      'tax_inclusive': item.taxInclusive ? 1 : 0,
+      'cess_rate': item.cessRate,
+      'stock_qty': item.stockQty,
+      'low_stock_alert': item.lowStockAlert,
+      'track_expiry': item.trackExpiry ? 1 : 0,
+      'expiry_date': item.expiryDate,
+      'tiers_json': item.tiersJson(),
+    };
+  }
+
   Future<void> saveProduct(ProductItem item) async {
     final database = await db;
-    final id = item.id.isEmpty ? _uuid.v4() : item.id;
     await database.insert(
       'products',
-      {
-        'id': id,
-        'business_id': item.businessId,
-        'category': item.category,
-        'name': item.name,
-        'sku': item.sku,
-        'barcode': item.barcode,
-        'hsn_code': item.hsnCode,
-        'unit': item.unit,
-        'pack_unit': item.packUnit,
-        'pack_size': item.packSize,
-        'cost_price': item.costPrice,
-        'sell_price': item.sellPrice,
-        'mrp': item.mrp,
-        'tax_rate': item.taxRate,
-        'tax_inclusive': item.taxInclusive ? 1 : 0,
-        'cess_rate': item.cessRate,
-        'stock_qty': item.stockQty,
-        'low_stock_alert': item.lowStockAlert,
-        'track_expiry': item.trackExpiry ? 1 : 0,
-        'expiry_date': item.expiryDate,
-        'tiers_json': item.tiersJson(),
-      },
+      _productToRow(item),
       conflictAlgorithm: sqf.ConflictAlgorithm.replace,
     );
+  }
+
+  Future<void> saveProductsBatch(List<ProductItem> items) async {
+    if (items.isEmpty) return;
+    final database = await db;
+    await database.transaction((txn) async {
+      final batch = txn.batch();
+      for (final item in items) {
+        batch.insert(
+          'products',
+          _productToRow(item),
+          conflictAlgorithm: sqf.ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   Future<void> deleteProduct(String id) async {
@@ -562,22 +640,18 @@ class KhataOfflineDb {
   Future<void> saveParty(PartyAccount party) async {
     final database = await db;
     final id = party.id.isEmpty ? _uuid.v4() : party.id;
-    await database.insert(
-      'parties',
-      {
-        'id': id,
-        'business_id': party.businessId,
-        'kind': party.kind,
-        'name': party.name,
-        'phone': party.phone,
-        'gstin': party.gstin,
-        'address': party.address,
-        'credit_limit': party.creditLimit,
-        'balance': party.balance,
-        'loyalty_points': party.loyaltyPoints,
-      },
-      conflictAlgorithm: sqf.ConflictAlgorithm.replace,
-    );
+    await database.insert('parties', {
+      'id': id,
+      'business_id': party.businessId,
+      'kind': party.kind,
+      'name': party.name,
+      'phone': party.phone,
+      'gstin': party.gstin,
+      'address': party.address,
+      'credit_limit': party.creditLimit,
+      'balance': party.balance,
+      'loyalty_points': party.loyaltyPoints,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
   }
 
   Future<void> recordPartySettlement(String partyId, double deltaAmount) async {
@@ -662,7 +736,10 @@ class KhataOfflineDb {
       _ => 'INV',
     };
     final billNo = '$prefix-${seq.toString().padLeft(4, '0')}';
-    final dueAmount = max(0.0, ((totals.grandTotal - paidAmount) * 100).round() / 100);
+    final dueAmount = max(
+      0.0,
+      ((totals.grandTotal - paidAmount) * 100).round() / 100,
+    );
     final status = dueAmount <= 0.01
         ? 'paid'
         : (paidAmount > 0 ? 'partial' : 'unpaid');
@@ -674,7 +751,9 @@ class KhataOfflineDb {
         'productId': l.product.id,
         'name': l.product.name,
         'hsnCode': l.product.hsnCode,
-        'unit': l.sellByPack && l.product.packUnit.isNotEmpty ? l.product.packUnit : l.product.unit,
+        'unit': l.sellByPack && l.product.packUnit.isNotEmpty
+            ? l.product.packUnit
+            : l.product.unit,
         'qty': l.qty,
         'unitPrice': l.unitPrice,
         'discountAmount': l.discountAmount,
@@ -800,7 +879,13 @@ class KhataOfflineDb {
         .toList();
   }
 
-  Future<void> addExpense(String businessId, String category, double amount, String mode, String note) async {
+  Future<void> addExpense(
+    String businessId,
+    String category,
+    double amount,
+    String mode,
+    String note,
+  ) async {
     final database = await db;
     await database.insert('expenses', {
       'id': _uuid.v4(),
@@ -815,18 +900,21 @@ class KhataOfflineDb {
 
   Future<String?> getKv(String key) async {
     final database = await db;
-    final rows = await database.query('kv_settings', where: 'key = ?', whereArgs: [key]);
+    final rows = await database.query(
+      'kv_settings',
+      where: 'key = ?',
+      whereArgs: [key],
+    );
     if (rows.isEmpty) return null;
     return rows.first['value'] as String;
   }
 
   Future<void> setKv(String key, String value) async {
     final database = await db;
-    await database.insert(
-      'kv_settings',
-      {'key': key, 'value': value},
-      conflictAlgorithm: sqf.ConflictAlgorithm.replace,
-    );
+    await database.insert('kv_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
   }
 
   Future<String> exportJsonBackup() async {
@@ -849,7 +937,12 @@ class KhataOfflineDb {
       'purchase_orders': pos,
     });
     final dir = await getApplicationDocumentsDirectory();
-    final outFile = File(p.join(dir.path, 'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.json'));
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.json',
+      ),
+    );
     await outFile.writeAsString(payload);
     return outFile.path;
   }
@@ -858,7 +951,10 @@ class KhataOfflineDb {
 
   Future<List<BusinessProfile>> listBusinesses() async {
     final database = await db;
-    final rows = await database.query('businesses', orderBy: 'name COLLATE NOCASE ASC');
+    final rows = await database.query(
+      'businesses',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
     return rows
         .map(
           (r) => BusinessProfile(
@@ -912,7 +1008,11 @@ class KhataOfflineDb {
   /// Converts an Estimate or Delivery Challan into a paid/unpaid Invoice.
   Future<void> convertDocToInvoice(String docId, {bool markPaid = true}) async {
     final database = await db;
-    final rows = await database.query('invoices', where: 'id = ?', whereArgs: [docId]);
+    final rows = await database.query(
+      'invoices',
+      where: 'id = ?',
+      whereArgs: [docId],
+    );
     if (rows.isEmpty) return;
     final src = rows.first;
     final prevType = src['doc_type'] as String;
@@ -955,7 +1055,10 @@ class KhataOfflineDb {
           final pid = item['productId'] as String?;
           final qty = (item['qty'] as num).toDouble();
           if (pid != null) {
-            await txn.rawUpdate('UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?', [qty, pid]);
+            await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+              [qty, pid],
+            );
           }
         }
       }
@@ -968,7 +1071,9 @@ class KhataOfflineDb {
     });
   }
 
-  Future<List<PurchaseOrderRecord>> loadPurchaseOrders(String businessId) async {
+  Future<List<PurchaseOrderRecord>> loadPurchaseOrders(
+    String businessId,
+  ) async {
     final database = await db;
     final rows = await database.query(
       'purchase_orders',
@@ -987,7 +1092,9 @@ class KhataOfflineDb {
         status: r['status'] as String,
         totalAmount: (r['total_amount'] as num).toDouble(),
         paidAmount: (r['paid_amount'] as num).toDouble(),
-        items: rawItems.map((e) => PurchaseOrderItem.fromJson(e as Map<String, dynamic>)).toList(),
+        items: rawItems
+            .map((e) => PurchaseOrderItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
         createdAt: r['created_at'] as int,
       );
     }).toList();
@@ -1034,15 +1141,25 @@ class KhataOfflineDb {
         }
         final due = max(0.0, total - paidAmount);
         if (due > 0 && supplierId != null) {
-          await txn.rawUpdate('UPDATE parties SET balance = balance + ? WHERE id = ?', [due, supplierId]);
+          await txn.rawUpdate(
+            'UPDATE parties SET balance = balance + ? WHERE id = ?',
+            [due, supplierId],
+          );
         }
       }
     });
   }
 
-  Future<void> receivePurchaseOrder(String poId, {required double paidAmount}) async {
+  Future<void> receivePurchaseOrder(
+    String poId, {
+    required double paidAmount,
+  }) async {
     final database = await db;
-    final rows = await database.query('purchase_orders', where: 'id = ?', whereArgs: [poId]);
+    final rows = await database.query(
+      'purchase_orders',
+      where: 'id = ?',
+      whereArgs: [poId],
+    );
     if (rows.isEmpty) return;
     final po = rows.first;
     if (po['status'] == 'received') return;
@@ -1067,7 +1184,10 @@ class KhataOfflineDb {
       }
       final due = max(0.0, total - paidAmount);
       if (due > 0 && supplierId != null) {
-        await txn.rawUpdate('UPDATE parties SET balance = balance + ? WHERE id = ?', [due, supplierId]);
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = balance + ? WHERE id = ?',
+          [due, supplierId],
+        );
       }
     });
   }
@@ -1088,7 +1208,10 @@ class KhataOfflineDb {
 
   /// Imports CSV lines (`name,category,sku,barcode,hsn,unit,cost_price,sell_price,tax_rate,stock_qty`).
   Future<int> importProductsCsv(String businessId, String csvText) async {
-    final lines = const LineSplitter().convert(csvText).where((l) => l.trim().isNotEmpty).toList();
+    final lines = const LineSplitter()
+        .convert(csvText)
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
     if (lines.isEmpty) return 0;
 
     int imported = 0;
@@ -1097,9 +1220,11 @@ class KhataOfflineDb {
       for (int i = 0; i < lines.length; i++) {
         final cols = lines[i].split(',').map((c) => c.trim()).toList();
         if (cols.isEmpty || cols.first.isEmpty) continue;
-        if (i == 0 && cols.first.toLowerCase() == 'name') continue; // skip header row
+        if (i == 0 && cols.first.toLowerCase() == 'name')
+          continue; // skip header row
 
-        String col(int idx, [String def = '']) => idx < cols.length ? cols[idx] : def;
+        String col(int idx, [String def = '']) =>
+            idx < cols.length ? cols[idx] : def;
         final sell = double.tryParse(col(7, '0')) ?? 0;
         await txn.insert('products', {
           'id': _uuid.v4(),
@@ -1132,13 +1257,22 @@ class KhataOfflineDb {
 
   Future<String> exportProductsCsv(String businessId) async {
     final products = await loadProducts(businessId);
-    final buf = StringBuffer('name,category,sku,barcode,hsn,unit,cost_price,sell_price,tax_rate,stock_qty\n');
+    final buf = StringBuffer(
+      'name,category,sku,barcode,hsn,unit,cost_price,sell_price,tax_rate,stock_qty\n',
+    );
     for (final p in products) {
       final safeName = p.name.replaceAll(',', ' ');
-      buf.writeln('$safeName,${p.category},${p.sku},${p.barcode},${p.hsnCode},${p.unit},${p.costPrice},${p.sellPrice},${p.taxRate},${p.stockQty}');
+      buf.writeln(
+        '$safeName,${p.category},${p.sku},${p.barcode},${p.hsnCode},${p.unit},${p.costPrice},${p.sellPrice},${p.taxRate},${p.stockQty}',
+      );
     }
     final dir = await getApplicationDocumentsDirectory();
-    final outFile = File(p.join(dir.path, 'khataone_products_${DateTime.now().millisecondsSinceEpoch}.csv'));
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_products_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
     await outFile.writeAsString(buf.toString());
     return outFile.path;
   }
@@ -1147,7 +1281,11 @@ class KhataOfflineDb {
 
   Future<List<OfferRule>> loadOffers(String businessId) async {
     final database = await db;
-    final rows = await database.query('offers', where: 'business_id = ?', whereArgs: [businessId]);
+    final rows = await database.query(
+      'offers',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+    );
     return rows
         .map(
           (r) => OfferRule(
@@ -1166,24 +1304,25 @@ class KhataOfflineDb {
   Future<void> saveOffer(OfferRule offer) async {
     final database = await db;
     final id = offer.id.isEmpty ? _uuid.v4() : offer.id;
-    await database.insert(
-      'offers',
-      {
-        'id': id,
-        'business_id': offer.businessId,
-        'title': offer.title,
-        'kind': offer.kind,
-        'discount_pct': offer.discountPct,
-        'min_bill_amount': offer.minBillAmount,
-        'is_active': offer.isActive ? 1 : 0,
-      },
-      conflictAlgorithm: sqf.ConflictAlgorithm.replace,
-    );
+    await database.insert('offers', {
+      'id': id,
+      'business_id': offer.businessId,
+      'title': offer.title,
+      'kind': offer.kind,
+      'discount_pct': offer.discountPct,
+      'min_bill_amount': offer.minBillAmount,
+      'is_active': offer.isActive ? 1 : 0,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
   }
 
   Future<void> toggleOffer(String offerId, bool isActive) async {
     final database = await db;
-    await database.update('offers', {'is_active': isActive ? 1 : 0}, where: 'id = ?', whereArgs: [offerId]);
+    await database.update(
+      'offers',
+      {'is_active': isActive ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [offerId],
+    );
   }
 
   Future<void> deleteOffer(String offerId) async {
@@ -1195,7 +1334,11 @@ class KhataOfflineDb {
 
   Future<List<StaffPinEntry>> loadStaffPins(String businessId) async {
     final database = await db;
-    final rows = await database.query('staff_pins', where: 'business_id = ?', whereArgs: [businessId]);
+    final rows = await database.query(
+      'staff_pins',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+    );
     return rows
         .map(
           (r) => StaffPinEntry(
@@ -1232,7 +1375,10 @@ class KhataOfflineDb {
     await database.delete('staff_pins', where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<StaffPinEntry?> verifyStaffPin(String businessId, String rawPin) async {
+  Future<StaffPinEntry?> verifyStaffPin(
+    String businessId,
+    String rawPin,
+  ) async {
     final h = _hashPin(rawPin.trim());
     final pins = await loadStaffPins(businessId);
     for (final p in pins) {
@@ -1249,7 +1395,14 @@ class KhataOfflineDb {
     final database = await db;
     int restoredRows = 0;
     await database.transaction((txn) async {
-      for (final table in ['businesses', 'products', 'parties', 'invoices', 'expenses', 'purchase_orders']) {
+      for (final table in [
+        'businesses',
+        'products',
+        'parties',
+        'invoices',
+        'expenses',
+        'purchase_orders',
+      ]) {
         final rows = decoded[table] as List<dynamic>?;
         if (rows == null) continue;
         await txn.delete(table);
@@ -1261,29 +1414,40 @@ class KhataOfflineDb {
       final bizList = decoded['businesses'] as List<dynamic>?;
       if (bizList != null && bizList.isNotEmpty) {
         final firstId = (bizList.first as Map)['id'] as String;
-        await txn.insert(
-          'kv_settings',
-          {'key': 'active_business_id', 'value': firstId},
-          conflictAlgorithm: sqf.ConflictAlgorithm.replace,
-        );
+        await txn.insert('kv_settings', {
+          'key': 'active_business_id',
+          'value': firstId,
+        }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
       }
     });
     return restoredRows;
   }
 
   Future<String> exportGstReportCsv(String businessId) async {
-    final invoices = (await loadInvoices(businessId)).where((i) => i.docType == 'invoice').toList();
-    final buf = StringBuffer('bill_no,date,party,subtotal,cgst,sgst,igst,tax_total,grand_total,status\n');
+    final invoices = (await loadInvoices(businessId))
+        .where((i) => i.docType == 'invoice')
+        .toList();
+    final buf = StringBuffer(
+      'bill_no,date,party,subtotal,cgst,sgst,igst,tax_total,grand_total,status\n',
+    );
     for (final inv in invoices) {
       final cgst = inv.items.fold(0.0, (a, b) => a + b.cgst);
       final sgst = inv.items.fold(0.0, (a, b) => a + b.sgst);
       final igst = inv.items.fold(0.0, (a, b) => a + b.igst);
-      final dt = DateTime.fromMillisecondsSinceEpoch(inv.createdAt).toIso8601String();
+      final dt = DateTime.fromMillisecondsSinceEpoch(inv.createdAt)
+          .toIso8601String();
       final party = inv.partyName.replaceAll(',', ' ');
-      buf.writeln('${inv.billNo},$dt,$party,${inv.subtotal},$cgst,$sgst,$igst,${inv.taxTotal},${inv.grandTotal},${inv.status}');
+      buf.writeln(
+        '${inv.billNo},$dt,$party,${inv.subtotal},$cgst,$sgst,$igst,${inv.taxTotal},${inv.grandTotal},${inv.status}',
+      );
     }
     final dir = await getApplicationDocumentsDirectory();
-    final outFile = File(p.join(dir.path, 'khataone_gst_report_${DateTime.now().millisecondsSinceEpoch}.csv'));
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_gst_report_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
     await outFile.writeAsString(buf.toString());
     return outFile.path;
   }
@@ -1296,7 +1460,13 @@ class KhataOfflineDb {
     required double total,
     required double vatTotal,
   }) {
-    return native.buildZatcaQr(sellerName, vatNumber, isoTimestamp, total, vatTotal);
+    return native.buildZatcaQr(
+      sellerName,
+      vatNumber,
+      isoTimestamp,
+      total,
+      vatTotal,
+    );
   }
 
   /// Generates ESC/POS thermal receipt bytes via Rust FFI (or Dart fallback).
@@ -1339,7 +1509,7 @@ class KhataOfflineDb {
             'tax_rate': it.taxRate,
             'tax_inclusive': true,
             'cess_rate': 0.0,
-          }
+          },
       ],
       'bill_discount': inv.discountTotal,
       'is_interstate': inv.items.any((e) => e.igst > 0),
@@ -1357,16 +1527,20 @@ class KhataOfflineDb {
     if (biz.address.isNotEmpty) buf.addAll(utf8.encode('${biz.address}\n'));
     if (biz.gstin.isNotEmpty) buf.addAll(utf8.encode('GSTIN: ${biz.gstin}\n'));
     buf.addAll([0x1B, 0x61, 0x00]);
-    buf.addAll(utf8.encode('$sep\nBill: ${inv.billNo}  Party: ${inv.partyName}\n$sep\n'));
+    buf.addAll(
+      utf8.encode('$sep\nBill: ${inv.billNo}  Party: ${inv.partyName}\n$sep\n'),
+    );
     for (final it in inv.items) {
       buf.addAll(utf8.encode('${it.name}\n'));
-      final left = '  ${it.qty.toStringAsFixed(1)} ${it.unit} x ${it.unitPrice.toStringAsFixed(2)}';
+      final left =
+          '  ${it.qty.toStringAsFixed(1)} ${it.unit} x ${it.unitPrice.toStringAsFixed(2)}';
       final right = '${biz.currencySymbol}${it.lineTotal.toStringAsFixed(2)}';
       final pad = max(1, width - left.length - right.length);
       buf.addAll(utf8.encode('$left${' ' * pad}$right\n'));
     }
     buf.addAll(utf8.encode('$sep\n'));
-    final totRight = '${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)}';
+    final totRight =
+        '${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)}';
     final totPad = max(1, width - 6 - totRight.length);
     buf.addAll([0x1B, 0x45, 0x01]);
     buf.addAll(utf8.encode('TOTAL:${' ' * totPad}$totRight\n'));
@@ -1377,7 +1551,8 @@ class KhataOfflineDb {
     return buf;
   }
 
-  Future<({String ip, int port, int cols, bool kickDrawer})> getPrinterConfig() async {
+  Future<({String ip, int port, int cols, bool kickDrawer})>
+  getPrinterConfig() async {
     final ip = await getKv('printer_ip') ?? '';
     final port = int.tryParse(await getKv('printer_port') ?? '9100') ?? 9100;
     final cols = int.tryParse(await getKv('printer_cols') ?? '48') ?? 48;
@@ -1402,7 +1577,10 @@ class KhataOfflineDb {
     if (native.isLoaded) {
       final dir = await getApplicationDocumentsDirectory();
       final dbPath = p.join(dir.path, 'khataone.db');
-      final outPath = p.join(dir.path, 'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.khataone');
+      final outPath = p.join(
+        dir.path,
+        'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.khataone',
+      );
       final written = native.exportZstdBackup(dbPath, outPath);
       if (written != null && written > 0) return outPath;
     }

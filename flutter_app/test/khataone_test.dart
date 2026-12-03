@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:khataone/core/catalog/niche_catalogs.dart';
 import 'package:khataone/core/i18n/app_strings.dart';
 import 'package:khataone/core/models/models.dart';
 import 'package:khataone/core/state/app_providers.dart';
@@ -25,11 +26,7 @@ void main() {
 
   test('CartTotals computes inclusive GST split and round-off accurately', () {
     final container = ProviderContainer(
-      overrides: [
-        businessProvider.overrideWith(
-          () => _FakeBusinessNotifier(),
-        ),
-      ],
+      overrides: [businessProvider.overrideWith(() => _FakeBusinessNotifier())],
     );
     addTearDown(container.dispose);
 
@@ -58,7 +55,31 @@ void main() {
     expect(const AppStrings('ta').tabSales, 'விற்பனை');
   });
 
-  testWidgets('Zero-login smoke widget renders POS header text', (tester) async {
+  test('All 23 business niches provide parsed ready-list catalog items', () {
+    expect(businessNiches.length, 23);
+    int totalItems = 0;
+    for (final niche in businessNiches) {
+      final cats = getCatalogCategoriesForNiche(niche.id);
+      expect(cats, isNotEmpty, reason: 'Expected categories for ${niche.id}');
+      for (final c in cats) {
+        expect(
+          c.items,
+          isNotEmpty,
+          reason: 'Empty category ${c.name} in ${niche.id}',
+        );
+        totalItems += c.items.length;
+      }
+    }
+    expect(totalItems, greaterThan(1200));
+    final grocery = getCatalogCategoriesForNiche('grocery');
+    expect(grocery.first.name, 'Rice & grains');
+    expect(grocery.first.items.first.name, 'Basmati rice');
+    expect(grocery.first.items.first.unit, 'kg');
+  });
+
+  testWidgets('Zero-login smoke widget renders POS header text', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
@@ -73,9 +94,9 @@ void main() {
 class _FakeBusinessNotifier extends BusinessNotifier {
   @override
   Future<BusinessProfile> build() async => const BusinessProfile(
-        id: 'b1',
-        name: 'Test Shop',
-        taxMode: TaxMode.indiaGst,
-        setupCompleted: true,
-      );
+    id: 'b1',
+    name: 'Test Shop',
+    taxMode: TaxMode.indiaGst,
+    setupCompleted: true,
+  );
 }

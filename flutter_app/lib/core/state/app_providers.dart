@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,10 +9,24 @@ import '../models/models.dart';
 
 double _round2(double v) => (v * 100.0).roundToDouble() / 100.0;
 
-final khataDbProvider = Provider<KhataOfflineDb>((ref) => KhataOfflineDb.instance);
+final khataDbProvider = Provider<KhataOfflineDb>(
+  (ref) => KhataOfflineDb.instance,
+);
 
 final localeProvider = StateProvider<String>((ref) => 'en');
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
+
+Future<void> setAppLocale(WidgetRef ref, String code) async {
+  ref.read(localeProvider.notifier).state = code;
+  await ref.read(khataDbProvider).setKv('app_locale', code);
+}
+
+final localeBootProvider = FutureProvider<void>((ref) async {
+  final saved = await ref.read(khataDbProvider).getKv('app_locale');
+  if (saved != null && saved.isNotEmpty) {
+    ref.read(localeProvider.notifier).state = saved;
+  }
+});
 
 final stringsProvider = Provider<AppStrings>((ref) {
   final lang = ref.watch(localeProvider);
@@ -30,22 +45,50 @@ class BusinessNotifier extends AsyncNotifier<BusinessProfile> {
     ref.invalidate(allBusinessesProvider);
   }
 
+  Future<void> setNiche(String nicheId) async {
+    final biz = await future;
+    await ref.read(khataDbProvider).setKv('business_niche_${biz.id}', nicheId);
+    ref.invalidate(businessNicheProvider);
+  }
+
   Future<void> switchBusiness(String businessId) async {
     await ref.read(khataDbProvider).switchBusiness(businessId);
     ref.read(cartProvider.notifier).clear();
     ref.invalidateSelf();
     ref.invalidate(allBusinessesProvider);
+    ref.invalidate(businessNicheProvider);
   }
 
-  Future<void> createBusiness(String name, TaxMode taxMode) async {
-    await ref.read(khataDbProvider).createBusiness(name: name, taxMode: taxMode);
+  Future<void> createBusiness(
+    String name,
+    TaxMode taxMode, {
+    String nicheId = 'grocery',
+  }) async {
+    final created = await ref
+        .read(khataDbProvider)
+        .createBusiness(name: name, taxMode: taxMode);
+    await ref
+        .read(khataDbProvider)
+        .setKv('business_niche_${created.id}', nicheId);
     ref.read(cartProvider.notifier).clear();
     ref.invalidateSelf();
     ref.invalidate(allBusinessesProvider);
+    ref.invalidate(businessNicheProvider);
   }
 }
 
-final businessProvider = AsyncNotifierProvider<BusinessNotifier, BusinessProfile>(BusinessNotifier.new);
+final businessProvider =
+    AsyncNotifierProvider<BusinessNotifier, BusinessProfile>(
+      BusinessNotifier.new,
+    );
+
+final businessNicheProvider = FutureProvider<String>((ref) async {
+  final biz = await ref.watch(businessProvider.future);
+  final saved = await ref
+      .read(khataDbProvider)
+      .getKv('business_niche_${biz.id}');
+  return (saved == null || saved.isEmpty) ? 'grocery' : saved;
+});
 
 final allBusinessesProvider = FutureProvider<List<BusinessProfile>>((ref) {
   ref.watch(businessProvider);
@@ -64,13 +107,21 @@ class ProductsNotifier extends AsyncNotifier<List<ProductItem>> {
     ref.invalidateSelf();
   }
 
+  Future<void> saveProductsBatch(List<ProductItem> items) async {
+    await ref.read(khataDbProvider).saveProductsBatch(items);
+    ref.invalidateSelf();
+  }
+
   Future<void> deleteProduct(String id) async {
     await ref.read(khataDbProvider).deleteProduct(id);
     ref.invalidateSelf();
   }
 }
 
-final productsProvider = AsyncNotifierProvider<ProductsNotifier, List<ProductItem>>(ProductsNotifier.new);
+final productsProvider =
+    AsyncNotifierProvider<ProductsNotifier, List<ProductItem>>(
+      ProductsNotifier.new,
+    );
 
 class PartiesNotifier extends AsyncNotifier<List<PartyAccount>> {
   @override
@@ -90,7 +141,10 @@ class PartiesNotifier extends AsyncNotifier<List<PartyAccount>> {
   }
 }
 
-final partiesProvider = AsyncNotifierProvider<PartiesNotifier, List<PartyAccount>>(PartiesNotifier.new);
+final partiesProvider =
+    AsyncNotifierProvider<PartiesNotifier, List<PartyAccount>>(
+      PartiesNotifier.new,
+    );
 
 class InvoicesNotifier extends AsyncNotifier<List<InvoiceRecord>> {
   @override
@@ -100,7 +154,10 @@ class InvoicesNotifier extends AsyncNotifier<List<InvoiceRecord>> {
   }
 }
 
-final invoicesProvider = AsyncNotifierProvider<InvoicesNotifier, List<InvoiceRecord>>(InvoicesNotifier.new);
+final invoicesProvider =
+    AsyncNotifierProvider<InvoicesNotifier, List<InvoiceRecord>>(
+      InvoicesNotifier.new,
+    );
 
 class ExpensesNotifier extends AsyncNotifier<List<ExpenseRecord>> {
   @override
@@ -109,14 +166,24 @@ class ExpensesNotifier extends AsyncNotifier<List<ExpenseRecord>> {
     return ref.read(khataDbProvider).loadExpenses(biz.id);
   }
 
-  Future<void> addExpense(String category, double amount, String mode, String note) async {
+  Future<void> addExpense(
+    String category,
+    double amount,
+    String mode,
+    String note,
+  ) async {
     final biz = await ref.read(businessProvider.future);
-    await ref.read(khataDbProvider).addExpense(biz.id, category, amount, mode, note);
+    await ref
+        .read(khataDbProvider)
+        .addExpense(biz.id, category, amount, mode, note);
     ref.invalidateSelf();
   }
 }
 
-final expensesProvider = AsyncNotifierProvider<ExpensesNotifier, List<ExpenseRecord>>(ExpensesNotifier.new);
+final expensesProvider =
+    AsyncNotifierProvider<ExpensesNotifier, List<ExpenseRecord>>(
+      ExpensesNotifier.new,
+    );
 
 class PurchaseOrdersNotifier extends AsyncNotifier<List<PurchaseOrderRecord>> {
   @override
@@ -133,7 +200,9 @@ class PurchaseOrdersNotifier extends AsyncNotifier<List<PurchaseOrderRecord>> {
     double paidAmount = 0,
   }) async {
     final biz = await ref.read(businessProvider.future);
-    await ref.read(khataDbProvider).createPurchaseOrder(
+    await ref
+        .read(khataDbProvider)
+        .createPurchaseOrder(
           businessId: biz.id,
           supplierId: supplierId,
           supplierName: supplierName,
@@ -149,7 +218,9 @@ class PurchaseOrdersNotifier extends AsyncNotifier<List<PurchaseOrderRecord>> {
   }
 
   Future<void> receivePo(String poId, double paidAmount) async {
-    await ref.read(khataDbProvider).receivePurchaseOrder(poId, paidAmount: paidAmount);
+    await ref
+        .read(khataDbProvider)
+        .receivePurchaseOrder(poId, paidAmount: paidAmount);
     ref.invalidateSelf();
     ref.invalidate(productsProvider);
     ref.invalidate(partiesProvider);
@@ -157,7 +228,9 @@ class PurchaseOrdersNotifier extends AsyncNotifier<List<PurchaseOrderRecord>> {
 }
 
 final purchaseOrdersProvider =
-    AsyncNotifierProvider<PurchaseOrdersNotifier, List<PurchaseOrderRecord>>(PurchaseOrdersNotifier.new);
+    AsyncNotifierProvider<PurchaseOrdersNotifier, List<PurchaseOrderRecord>>(
+      PurchaseOrdersNotifier.new,
+    );
 
 class OffersNotifier extends AsyncNotifier<List<OfferRule>> {
   @override
@@ -182,7 +255,9 @@ class OffersNotifier extends AsyncNotifier<List<OfferRule>> {
   }
 }
 
-final offersProvider = AsyncNotifierProvider<OffersNotifier, List<OfferRule>>(OffersNotifier.new);
+final offersProvider = AsyncNotifierProvider<OffersNotifier, List<OfferRule>>(
+  OffersNotifier.new,
+);
 
 class StaffPinsNotifier extends AsyncNotifier<List<StaffPinEntry>> {
   @override
@@ -193,7 +268,14 @@ class StaffPinsNotifier extends AsyncNotifier<List<StaffPinEntry>> {
 
   Future<void> addPin(String name, String role, String rawPin) async {
     final biz = await ref.read(businessProvider.future);
-    await ref.read(khataDbProvider).addStaffPin(businessId: biz.id, name: name, role: role, rawPin: rawPin);
+    await ref
+        .read(khataDbProvider)
+        .addStaffPin(
+          businessId: biz.id,
+          name: name,
+          role: role,
+          rawPin: rawPin,
+        );
     ref.invalidateSelf();
   }
 
@@ -203,7 +285,10 @@ class StaffPinsNotifier extends AsyncNotifier<List<StaffPinEntry>> {
   }
 }
 
-final staffPinsProvider = AsyncNotifierProvider<StaffPinsNotifier, List<StaffPinEntry>>(StaffPinsNotifier.new);
+final staffPinsProvider =
+    AsyncNotifierProvider<StaffPinsNotifier, List<StaffPinEntry>>(
+      StaffPinsNotifier.new,
+    );
 
 /// Optional local PIN lock state (never blocks launch unless owner explicitly sets a PIN and locks).
 final appLockedProvider = StateProvider<bool>((ref) => false);
@@ -239,7 +324,9 @@ class CartState {
       billDiscount: billDiscount ?? this.billDiscount,
       isInterstate: isInterstate ?? this.isInterstate,
       docType: docType ?? this.docType,
-      selectedCustomer: clearCustomer ? null : (selectedCustomer ?? this.selectedCustomer),
+      selectedCustomer: clearCustomer
+          ? null
+          : (selectedCustomer ?? this.selectedCustomer),
     );
   }
 }
@@ -254,7 +341,12 @@ class CartNotifier extends StateNotifier<CartState> {
       updated[idx] = updated[idx].copyWith(qty: updated[idx].qty + 1);
       state = state.copyWith(lines: updated);
     } else {
-      state = state.copyWith(lines: [...state.lines, CartLine(product: p, qty: 1)]);
+      state = state.copyWith(
+        lines: [
+          ...state.lines,
+          CartLine(product: p, qty: 1),
+        ],
+      );
     }
   }
 
@@ -275,7 +367,10 @@ class CartNotifier extends StateNotifier<CartState> {
     state = state.copyWith(
       lines: [
         for (final l in state.lines)
-          if (l.product.id == productId) l.copyWith(sellByPack: !l.sellByPack) else l,
+          if (l.product.id == productId)
+            l.copyWith(sellByPack: !l.sellByPack)
+          else
+            l,
       ],
     );
   }
@@ -284,24 +379,33 @@ class CartNotifier extends StateNotifier<CartState> {
     state = state.copyWith(
       lines: [
         for (final l in state.lines)
-          if (l.product.id == productId) l.copyWith(discountAmount: max(0, discount)) else l,
+          if (l.product.id == productId)
+            l.copyWith(discountAmount: max(0, discount))
+          else
+            l,
       ],
     );
   }
 
   void removeProduct(String productId) {
-    state = state.copyWith(lines: state.lines.where((l) => l.product.id != productId).toList());
+    state = state.copyWith(
+      lines: state.lines.where((l) => l.product.id != productId).toList(),
+    );
   }
 
-  void setBillDiscount(double d) => state = state.copyWith(billDiscount: max(0, d));
+  void setBillDiscount(double d) =>
+      state = state.copyWith(billDiscount: max(0, d));
   void setInterstate(bool v) => state = state.copyWith(isInterstate: v);
   void setDocType(String t) => state = state.copyWith(docType: t);
-  void selectCustomer(PartyAccount? c) =>
-      state = c == null ? state.copyWith(clearCustomer: true) : state.copyWith(selectedCustomer: c);
+  void selectCustomer(PartyAccount? c) => state = c == null
+      ? state.copyWith(clearCustomer: true)
+      : state.copyWith(selectedCustomer: c);
   void clear() => state = const CartState();
 }
 
-final cartProvider = StateNotifierProvider<CartNotifier, CartState>((ref) => CartNotifier());
+final cartProvider = StateNotifierProvider<CartNotifier, CartState>(
+  (ref) => CartNotifier(),
+);
 
 final cartTotalsProvider = Provider<CartTotals>((ref) {
   final cart = ref.watch(cartProvider);
@@ -318,19 +422,23 @@ final cartTotalsProvider = Provider<CartTotals>((ref) {
 
   for (final l in cart.lines) {
     final gross = max(0.0, l.qty * l.unitPrice - l.discountAmount);
-    final rate = mode == TaxMode.none ? 0.0 : (l.product.taxRate + l.product.cessRate);
+    final rate = mode == TaxMode.none
+        ? 0.0
+        : (l.product.taxRate + l.product.cessRate);
     double taxable;
     if (rate <= 0) {
       taxable = _round2(gross);
-      lineTaxes.add(ComputedLineTax(
-        taxableValue: taxable,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        cess: 0,
-        totalTax: 0,
-        lineTotal: taxable,
-      ));
+      lineTaxes.add(
+        ComputedLineTax(
+          taxableValue: taxable,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          cess: 0,
+          totalTax: 0,
+          lineTotal: taxable,
+        ),
+      );
       subtotal += taxable;
       lineDiscounts += l.discountAmount;
       sumLines += taxable;
@@ -351,17 +459,21 @@ final cartTotalsProvider = Provider<CartTotals>((ref) {
     }
     final totalTax = _round2(cgst + sgst + igst + cess);
     final taxableR = _round2(taxable);
-    final lineTotal = l.product.taxInclusive ? _round2(gross) : _round2(taxableR + totalTax);
+    final lineTotal = l.product.taxInclusive
+        ? _round2(gross)
+        : _round2(taxableR + totalTax);
 
-    lineTaxes.add(ComputedLineTax(
-      taxableValue: taxableR,
-      cgst: cgst,
-      sgst: sgst,
-      igst: igst,
-      cess: cess,
-      totalTax: totalTax,
-      lineTotal: lineTotal,
-    ));
+    lineTaxes.add(
+      ComputedLineTax(
+        taxableValue: taxableR,
+        cgst: cgst,
+        sgst: sgst,
+        igst: igst,
+        cess: cess,
+        totalTax: totalTax,
+        lineTotal: lineTotal,
+      ),
+    );
 
     subtotal += taxableR;
     lineDiscounts += l.discountAmount;

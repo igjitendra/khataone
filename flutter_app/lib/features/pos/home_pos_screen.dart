@@ -39,11 +39,15 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, _) => Center(child: Text('Error: $err')),
       data: (allProducts) {
-        final categories = <String>{'All', ...allProducts.map((p) => p.category)};
+        final categories = <String>{
+          'All',
+          ...allProducts.map((p) => p.category),
+        };
         final q = _searchCtrl.text.trim().toLowerCase();
 
         final filtered = allProducts.where((p) {
-          if (_selectedCategory != 'All' && p.category != _selectedCategory) return false;
+          if (_selectedCategory != 'All' && p.category != _selectedCategory)
+            return false;
           if (q.isEmpty) return true;
           return p.name.toLowerCase().contains(q) ||
               p.sku.toLowerCase().contains(q) ||
@@ -65,9 +69,13 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                         // Instant barcode hit via desktop USB HID scanner + Enter
                         final code = val.trim();
                         if (code.isEmpty) return;
-                        final match = allProducts.where((p) => p.barcode == code || p.sku == code).toList();
+                        final match = allProducts
+                            .where((p) => p.barcode == code || p.sku == code)
+                            .toList();
                         if (match.isNotEmpty) {
-                          ref.read(cartProvider.notifier).addProduct(match.first);
+                          ref
+                              .read(cartProvider.notifier)
+                              .addProduct(match.first);
                           _searchCtrl.clear();
                           setState(() {});
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -90,7 +98,9 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                                 },
                               )
                             : null,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ),
@@ -98,10 +108,18 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                   FilledButton.tonalIcon(
                     onPressed: () async {
                       final scanned = await context.push<String>('/scanner');
-                      if (scanned != null && scanned.isNotEmpty && context.mounted) {
-                        final match = allProducts.where((p) => p.barcode == scanned || p.sku == scanned).toList();
+                      if (scanned != null &&
+                          scanned.isNotEmpty &&
+                          context.mounted) {
+                        final match = allProducts
+                            .where(
+                              (p) => p.barcode == scanned || p.sku == scanned,
+                            )
+                            .toList();
                         if (match.isNotEmpty) {
-                          ref.read(cartProvider.notifier).addProduct(match.first);
+                          ref
+                              .read(cartProvider.notifier)
+                              .addProduct(match.first);
                         } else {
                           _searchCtrl.text = scanned;
                           setState(() {});
@@ -128,7 +146,8 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                       child: ChoiceChip(
                         label: Text(cat == 'All' ? s.allCategories : cat),
                         selected: _selectedCategory == cat,
-                        onSelected: (_) => setState(() => _selectedCategory = cat),
+                        onSelected: (_) =>
+                            setState(() => _selectedCategory = cat),
                       ),
                     ),
                 ],
@@ -143,29 +162,63 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.inventory_2_outlined, size: 48, color: KhataColors.mutedSlate),
+                          const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 48,
+                            color: KhataColors.mutedSlate,
+                          ),
                           const SizedBox(height: 8),
-                          Text(s.isHi ? 'कोई प्रोडक्ट नहीं मिला' : 'No matching products'),
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            onPressed: () => context.push('/product-form'),
-                            icon: const Icon(Icons.add),
-                            label: Text(s.addProduct),
+                          Text(
+                            allProducts.isEmpty
+                                ? (s.isHi
+                                      ? 'अभी कोई प्रोडक्ट नहीं है'
+                                      : 'No products in your shop yet')
+                                : (s.isHi
+                                      ? 'कोई प्रोडक्ट नहीं मिला'
+                                      : 'No matching products'),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: () => context.push('/ready-list'),
+                                icon: const Icon(
+                                  Icons.playlist_add_check_rounded,
+                                ),
+                                label: Text(
+                                  s.isHi
+                                      ? 'तैयार लिस्ट से जोड़ें'
+                                      : 'Pick from Ready List',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => context.push('/product-form'),
+                                icon: const Icon(Icons.add),
+                                label: Text(s.addProduct),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     )
                   : LayoutBuilder(
                       builder: (ctx, constraints) {
-                        final cols = (constraints.maxWidth / 175).floor().clamp(2, 5);
+                        final cols = (constraints.maxWidth / 175).floor().clamp(
+                          2,
+                          5,
+                        );
                         return GridView.builder(
                           padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 10,
-                            childAspectRatio: 1.05,
-                          ),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                childAspectRatio: 1.05,
+                              ),
                           itemCount: filtered.length,
                           itemBuilder: (_, idx) {
                             final item = filtered[idx];
@@ -176,7 +229,7 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                               item: item,
                               symbol: symbol,
                               inCartQty: inCartQty,
-                              onTap: () => ref.read(cartProvider.notifier).addProduct(item),
+                              onTap: () => _handlePosItemTap(item, symbol),
                             );
                           },
                         );
@@ -191,7 +244,10 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
             children: [
               Expanded(flex: 3, child: posBody),
               const VerticalDivider(width: 1),
-              const SizedBox(width: 390, child: CartCheckoutPanel(isEmbedded: true)),
+              const SizedBox(
+                width: 390,
+                child: CartCheckoutPanel(isEmbedded: true),
+              ),
             ],
           );
         }
@@ -220,18 +276,27 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                       ),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 14,
+                      ),
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.white.withOpacity(0.16),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '${cart.totalQty.toStringAsFixed(cart.totalQty % 1 == 0 ? 0 : 1)} ${s.isHi ? 'आइटम' : 'items'}',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -254,7 +319,10 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(Icons.arrow_forward_rounded, color: KhataColors.emeraldBright),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: KhataColors.emeraldBright,
+                          ),
                         ],
                       ),
                     ),
@@ -265,6 +333,73 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
         );
       },
     );
+  }
+
+  Future<void> _handlePosItemTap(ProductItem item, String symbol) async {
+    if (item.sellPrice > 0) {
+      ref.read(cartProvider.notifier).addProduct(item);
+      return;
+    }
+    final s = ref.read(stringsProvider);
+    final ctrl = TextEditingController();
+    bool saveToCatalog = true;
+    final price = await showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      '${s.isHi ? 'बिक्री मूल्य दर्ज करें' : 'Enter Selling Price'} ($symbol)',
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: saveToCatalog,
+                onChanged: (v) => setState(() => saveToCatalog = v ?? true),
+                title: Text(
+                  s.isHi
+                      ? 'दुकान के रेट में सेव करें'
+                      : 'Save price to product catalog',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v = double.tryParse(ctrl.text.trim()) ?? 0.0;
+                Navigator.pop(ctx, v);
+              },
+              child: Text(s.isHi ? 'कार्ट में डालें' : 'Add to Bill'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (price == null || price <= 0) return;
+    final updated = item.copyWith(
+      sellPrice: price,
+      mrp: item.mrp > 0 ? item.mrp : price,
+    );
+    if (saveToCatalog) {
+      await ref.read(productsProvider.notifier).saveProduct(updated);
+    }
+    ref.read(cartProvider.notifier).addProduct(updated);
   }
 }
 
@@ -300,14 +435,21 @@ class _ProductPosTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: stockColor.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       '${item.stockQty.toStringAsFixed(item.stockQty % 1 == 0 ? 0 : 1)} ${item.unit}',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: stockColor),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: stockColor,
+                      ),
                     ),
                   ),
                   if (inCartQty > 0)
@@ -316,7 +458,11 @@ class _ProductPosTile extends StatelessWidget {
                       backgroundColor: KhataColors.accentCoral,
                       child: Text(
                         inCartQty.toStringAsFixed(0),
-                        style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                 ],
@@ -326,24 +472,34 @@ class _ProductPosTile extends StatelessWidget {
                 item.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 4),
               Row(
                 children: [
                   Text(
-                    '$symbol${item.sellPrice.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontSize: 16,
+                    item.sellPrice > 0
+                        ? '$symbol${item.sellPrice.toStringAsFixed(2)}'
+                        : 'Set $symbol',
+                    style: TextStyle(
+                      fontSize: item.sellPrice > 0 ? 16 : 13,
                       fontWeight: FontWeight.w800,
-                      color: KhataColors.brandIndigo,
+                      color: item.sellPrice > 0
+                          ? KhataColors.brandIndigo
+                          : KhataColors.accentCoral,
                     ),
                   ),
                   const Spacer(),
                   if (item.taxRate > 0)
                     Text(
                       '${item.taxRate.toStringAsFixed(0)}% GST',
-                      style: const TextStyle(fontSize: 10, color: KhataColors.mutedSlate),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: KhataColors.mutedSlate,
+                      ),
                     ),
                 ],
               ),

@@ -15,6 +15,7 @@ class KhataOneApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(localeBootProvider);
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp.router(
       title: 'KhataOne',

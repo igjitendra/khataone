@@ -8,11 +8,13 @@ import '../../features/inventory/stocktake_expiry_screen.dart';
 import '../../features/khata/parties_screen.dart';
 import '../../features/more/more_hub_screen.dart';
 import '../../features/offers/offers_loyalty_screen.dart';
+import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pos/barcode_scanner_screen.dart';
 import '../../features/pos/home_pos_screen.dart';
 import '../../features/printkit/printkit_screen.dart';
 import '../../features/products/add_edit_product_screen.dart';
 import '../../features/products/products_screen.dart';
+import '../../features/products/ready_list_screen.dart';
 import '../../features/reports/tax_reports_screen.dart';
 import '../../features/sales/documents_screen.dart';
 import '../../features/sales/sales_screen.dart';
@@ -43,7 +45,10 @@ final appRouter = GoRouter(
         ),
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/products', builder: (_, __) => const ProductsScreen()),
+            GoRoute(
+              path: '/products',
+              builder: (_, __) => const ProductsScreen(),
+            ),
           ],
         ),
         StatefulShellBranch(
@@ -59,9 +64,23 @@ final appRouter = GoRouter(
       ],
     ),
     GoRoute(
+      path: '/onboarding',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const OnboardingScreen(),
+    ),
+    GoRoute(
+      path: '/ready-list',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => ReadyListScreen(
+        initialNiche: state.uri.queryParameters['niche'],
+        fromOnboarding: state.uri.queryParameters['onboarding'] == '1',
+      ),
+    ),
+    GoRoute(
       path: '/product-form',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (_, state) => AddEditProductScreen(existing: state.extra as ProductItem?),
+      builder: (_, state) =>
+          AddEditProductScreen(existing: state.extra as ProductItem?),
     ),
     GoRoute(
       path: '/scanner',

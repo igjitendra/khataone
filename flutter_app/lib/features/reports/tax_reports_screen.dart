@@ -20,7 +20,9 @@ class TaxReportsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.isHi ? 'टैक्स, GST व ZATCA रिपोर्ट' : 'Tax, GST & ZATCA Reports'),
+        title: Text(
+          s.isHi ? 'टैक्स, GST व ZATCA रिपोर्ट' : 'Tax, GST & ZATCA Reports',
+        ),
         actions: [
           IconButton(
             tooltip: 'Export GST CSV',
@@ -28,8 +30,12 @@ class TaxReportsScreen extends ConsumerWidget {
             onPressed: biz == null
                 ? null
                 : () async {
-                    final path = await ref.read(khataDbProvider).exportGstReportCsv(biz.id);
-                    await Share.shareXFiles([XFile(path)], text: 'KhataOne GST / Tax Report');
+                    final path = await ref
+                        .read(khataDbProvider)
+                        .exportGstReportCsv(biz.id);
+                    await Share.shareXFiles([
+                      XFile(path),
+                    ], text: 'KhataOne GST / Tax Report');
                   },
           ),
         ],
@@ -38,7 +44,9 @@ class TaxReportsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (allInvoices) {
-          final invoices = allInvoices.where((i) => i.docType == 'invoice').toList();
+          final invoices = allInvoices
+              .where((i) => i.docType == 'invoice')
+              .toList();
 
           final slabs = <double, TaxSlabSummary>{};
           final hsns = <String, HsnSummaryRow>{};
@@ -52,7 +60,10 @@ class TaxReportsScreen extends ConsumerWidget {
             totalTaxable += inv.subtotal;
 
             for (final item in inv.items) {
-              final slab = slabs.putIfAbsent(item.taxRate, () => TaxSlabSummary(item.taxRate));
+              final slab = slabs.putIfAbsent(
+                item.taxRate,
+                () => TaxSlabSummary(item.taxRate),
+              );
               final itemTax = item.cgst + item.sgst + item.igst;
               final itemTaxable = item.lineTotal - itemTax;
               slab.taxableValue += itemTaxable;
@@ -60,7 +71,9 @@ class TaxReportsScreen extends ConsumerWidget {
               slab.sgst += item.sgst;
               slab.igst += item.igst;
 
-              final hsnKey = item.hsnCode.trim().isEmpty ? 'N/A' : item.hsnCode.trim();
+              final hsnKey = item.hsnCode.trim().isEmpty
+                  ? 'N/A'
+                  : item.hsnCode.trim();
               final hsn = hsns.putIfAbsent(hsnKey, () => HsnSummaryRow(hsnKey));
               hsn.qty += item.qty;
               hsn.taxableValue += itemTaxable;
@@ -68,17 +81,23 @@ class TaxReportsScreen extends ConsumerWidget {
             }
           }
 
-          final sortedSlabs = slabs.values.toList()..sort((a, b) => a.rate.compareTo(b.rate));
-          final sortedHsns = hsns.values.toList()..sort((a, b) => b.taxableValue.compareTo(a.taxableValue));
+          final sortedSlabs = slabs.values.toList()
+            ..sort((a, b) => a.rate.compareTo(b.rate));
+          final sortedHsns = hsns.values.toList()
+            ..sort((a, b) => b.taxableValue.compareTo(a.taxableValue));
 
           final zatcaQr = (biz != null && biz.taxMode == TaxMode.saudiZatca)
-              ? ref.read(khataDbProvider).generateZatcaQrPayload(
-                    sellerName: biz.name,
-                    vatNumber: biz.gstin.isEmpty ? '300000000000003' : biz.gstin,
-                    isoTimestamp: DateTime.now().toUtc().toIso8601String(),
-                    total: totalSales,
-                    vatTotal: totalTax,
-                  )
+              ? ref
+                    .read(khataDbProvider)
+                    .generateZatcaQrPayload(
+                      sellerName: biz.name,
+                      vatNumber: biz.gstin.isEmpty
+                          ? '300000000000003'
+                          : biz.gstin,
+                      isoTimestamp: DateTime.now().toUtc().toIso8601String(),
+                      total: totalSales,
+                      vatTotal: totalTax,
+                    )
               : null;
 
           return ListView(
@@ -96,12 +115,21 @@ class TaxReportsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.isHi ? 'कुल कर योग्य बिक्री (Taxable)' : 'Total Taxable Value',
-                              style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12),
+                              s.isHi
+                                  ? 'कुल कर योग्य बिक्री (Taxable)'
+                                  : 'Total Taxable Value',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 12,
+                              ),
                             ),
                             Text(
                               '$symbol${totalTaxable.toStringAsFixed(2)}',
-                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ],
                         ),
@@ -111,8 +139,13 @@ class TaxReportsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              s.isHi ? 'कुल टैक्स (GST / VAT)' : 'Total Output Tax',
-                              style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12),
+                              s.isHi
+                                  ? 'कुल टैक्स (GST / VAT)'
+                                  : 'Total Output Tax',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 12,
+                              ),
                             ),
                             Text(
                               '$symbol${totalTax.toStringAsFixed(2)}',
@@ -132,27 +165,43 @@ class TaxReportsScreen extends ConsumerWidget {
               const SizedBox(height: 14),
 
               // Slab-wise Table
-              Text(s.isHi ? 'टैक्स स्लैब सारांश (GSTR-1 / 3B)' : 'Tax Slab Breakdown (GSTR-1 / 3B)',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(
+                s.isHi
+                    ? 'टैक्स स्लैब सारांश (GSTR-1 / 3B)'
+                    : 'Tax Slab Breakdown (GSTR-1 / 3B)',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               if (sortedSlabs.isEmpty)
-                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No billed tax entries yet.')))
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No billed tax entries yet.'),
+                  ),
+                )
               else
                 for (final sl in sortedSlabs)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
-                        title: Text('${sl.rate.toStringAsFixed(0)}% GST / Tax',
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Text(
+                          '${sl.rate.toStringAsFixed(0)}% GST / Tax',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                         subtitle: Text(
                           'Taxable: $symbol${sl.taxableValue.toStringAsFixed(2)} • '
                           'CGST: $symbol${sl.cgst.toStringAsFixed(2)} • '
                           'SGST: $symbol${sl.sgst.toStringAsFixed(2)} • '
                           'IGST: $symbol${sl.igst.toStringAsFixed(2)}',
                         ),
-                        trailing: Text('$symbol${sl.totalTax.toStringAsFixed(2)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800)),
+                        trailing: Text(
+                          '$symbol${sl.totalTax.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
                   ),
@@ -160,21 +209,38 @@ class TaxReportsScreen extends ConsumerWidget {
               const SizedBox(height: 14),
 
               // HSN Summary
-              Text(s.isHi ? 'HSN सारांश' : 'HSN / SAC Summary',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(
+                s.isHi ? 'HSN सारांश' : 'HSN / SAC Summary',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               if (sortedHsns.isEmpty)
-                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No HSN data yet.')))
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No HSN data yet.'),
+                  ),
+                )
               else
                 for (final h in sortedHsns)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
-                        title: Text('HSN: ${h.hsnCode}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('Qty: ${h.qty.toStringAsFixed(1)} • Taxable: $symbol${h.taxableValue.toStringAsFixed(2)}'),
-                        trailing: Text('$symbol${h.totalTax.toStringAsFixed(2)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800)),
+                        title: Text(
+                          'HSN: ${h.hsnCode}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          'Qty: ${h.qty.toStringAsFixed(1)} • Taxable: $symbol${h.taxableValue.toStringAsFixed(2)}',
+                        ),
+                        trailing: Text(
+                          '$symbol${h.totalTax.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
                   ),
@@ -186,10 +252,19 @@ class TaxReportsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
-                        const Text('Saudi ZATCA Phase 1 TLV QR',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        const Text(
+                          'Saudi ZATCA Phase 1 TLV QR',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         const SizedBox(height: 10),
-                        QrImageView(data: zatcaQr, size: 150, backgroundColor: Colors.white),
+                        QrImageView(
+                          data: zatcaQr,
+                          size: 150,
+                          backgroundColor: Colors.white,
+                        ),
                       ],
                     ),
                   ),

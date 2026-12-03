@@ -15,7 +15,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
   final _manualCtrl = TextEditingController();
   bool _returned = false;
 
-  bool get _supportsCamera => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  bool get _supportsCamera =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
   @override
   void dispose() {
@@ -41,7 +42,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               flex: 3,
               child: MobileScanner(
                 onDetect: (capture) {
-                  final first = capture.barcodes.isNotEmpty ? capture.barcodes.first.rawValue : null;
+                  final first = capture.barcodes.isNotEmpty
+                      ? capture.barcodes.first.rawValue
+                      : null;
                   if (first != null) _submitCode(first);
                 },
               ),
@@ -57,7 +60,9 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                     SizedBox(height: 12),
                     Text('USB / Bluetooth HID Scanner Ready'),
                     SizedBox(height: 4),
-                    Text('Scan with your hardware scanner or type the code below.'),
+                    Text(
+                      'Scan with your hardware scanner or type the code below.',
+                    ),
                   ],
                 ),
               ),

@@ -46,18 +46,38 @@ class BooksScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(s.isHi ? 'व्यापार सारांश (P&L व टैक्स)' : 'Business Summary (P&L & Tax)',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      const Divider(),
-                      _BookRow(s.isHi ? 'कुल बिक्री' : 'Gross Sales', '$symbol${salesTotal.toStringAsFixed(2)}'),
-                      _BookRow(s.isHi ? 'एकत्रित टैक्स (GST/VAT)' : 'Tax Collected', '$symbol${taxCollected.toStringAsFixed(2)}'),
-                      _BookRow(s.isHi ? 'कुल खर्च' : 'Total Expenses', '-$symbol${totalExp.toStringAsFixed(2)}'),
+                      Text(
+                        s.isHi
+                            ? 'व्यापार सारांश (P&L व टैक्स)'
+                            : 'Business Summary (P&L & Tax)',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       const Divider(),
                       _BookRow(
-                        s.isHi ? 'नेट बिक्री (खर्च व टैक्स घटाकर)' : 'Net (Excl. Tax & Expenses)',
+                        s.isHi ? 'कुल बिक्री' : 'Gross Sales',
+                        '$symbol${salesTotal.toStringAsFixed(2)}',
+                      ),
+                      _BookRow(
+                        s.isHi ? 'एकत्रित टैक्स (GST/VAT)' : 'Tax Collected',
+                        '$symbol${taxCollected.toStringAsFixed(2)}',
+                      ),
+                      _BookRow(
+                        s.isHi ? 'कुल खर्च' : 'Total Expenses',
+                        '-$symbol${totalExp.toStringAsFixed(2)}',
+                      ),
+                      const Divider(),
+                      _BookRow(
+                        s.isHi
+                            ? 'नेट बिक्री (खर्च व टैक्स घटाकर)'
+                            : 'Net (Excl. Tax & Expenses)',
                         '$symbol${netSummary.toStringAsFixed(2)}',
                         bold: true,
-                        valueColor: netSummary >= 0 ? KhataColors.emerald : KhataColors.danger,
+                        valueColor: netSummary >= 0
+                            ? KhataColors.emerald
+                            : KhataColors.danger,
                       ),
                     ],
                   ),
@@ -72,12 +92,16 @@ class BooksScreen extends ConsumerWidget {
                     backgroundColor: Color(0x1F1D254C),
                     child: Icon(Icons.lock_clock, color: KhataColors.brandNavy),
                   ),
-                  title: Text(s.closeDay, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  title: Text(
+                    s.closeDay,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   subtitle: Text(
                     '${s.isHi ? 'अपेक्षित नकद (Cash Sales)' : 'Expected Cash In Drawer'}: $symbol${cashCollected.toStringAsFixed(2)}',
                   ),
                   trailing: FilledButton.tonal(
-                    onPressed: () => _showCloseDayDialog(context, symbol, cashCollected),
+                    onPressed: () =>
+                        _showCloseDayDialog(context, symbol, cashCollected),
                     child: Text(s.isHi ? 'मिलान करें' : 'Reconcile'),
                   ),
                 ),
@@ -86,7 +110,10 @@ class BooksScreen extends ConsumerWidget {
 
               Text(
                 '${s.isHi ? 'खर्च रजिस्टर' : 'Expenses'} (${expenses.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 8),
               if (expenses.isEmpty)
@@ -102,14 +129,20 @@ class BooksScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
-                        title: Text(e.category, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Text(
+                          e.category,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                         subtitle: Text(
                           '${DateFormat('dd MMM yyyy').format(DateTime.fromMillisecondsSinceEpoch(e.createdAt))}'
                           '${e.note.isNotEmpty ? ' • ${e.note}' : ''}',
                         ),
                         trailing: Text(
                           '-$symbol${e.amount.toStringAsFixed(2)}',
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: KhataColors.danger),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: KhataColors.danger,
+                          ),
                         ),
                       ),
                     ),
@@ -121,7 +154,10 @@ class BooksScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showAddExpenseDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _showAddExpenseDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final catCtrl = TextEditingController(text: 'Shop Rent');
     final amtCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
@@ -133,24 +169,37 @@ class BooksScreen extends ConsumerWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'Category *')),
+            TextField(
+              controller: catCtrl,
+              decoration: const InputDecoration(labelText: 'Category *'),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: amtCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'Amount *'),
             ),
             const SizedBox(height: 8),
-            TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Note (Optional)')),
+            TextField(
+              controller: noteCtrl,
+              decoration: const InputDecoration(labelText: 'Note (Optional)'),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               final amt = double.tryParse(amtCtrl.text) ?? 0;
               if (catCtrl.text.trim().isEmpty || amt <= 0) return;
-              await ref.read(expensesProvider.notifier).addExpense(
+              await ref
+                  .read(expensesProvider.notifier)
+                  .addExpense(
                     catCtrl.text.trim(),
                     amt,
                     'cash',
@@ -165,8 +214,14 @@ class BooksScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showCloseDayDialog(BuildContext context, String symbol, double expectedCash) async {
-    final countedCtrl = TextEditingController(text: expectedCash.toStringAsFixed(2));
+  Future<void> _showCloseDayDialog(
+    BuildContext context,
+    String symbol,
+    double expectedCash,
+  ) async {
+    final countedCtrl = TextEditingController(
+      text: expectedCash.toStringAsFixed(2),
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -178,30 +233,44 @@ class BooksScreen extends ConsumerWidget {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _BookRow('Expected Cash', '$symbol${expectedCash.toStringAsFixed(2)}'),
+                _BookRow(
+                  'Expected Cash',
+                  '$symbol${expectedCash.toStringAsFixed(2)}',
+                ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: countedCtrl,
                   onChanged: (_) => setState(() {}),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: 'Counted Cash ($symbol)'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Counted Cash ($symbol)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 _BookRow(
                   'Difference',
                   '$symbol${diff.toStringAsFixed(2)}',
                   bold: true,
-                  valueColor: diff.abs() < 0.01 ? KhataColors.emerald : KhataColors.amber,
+                  valueColor: diff.abs() < 0.01
+                      ? KhataColors.emerald
+                      : KhataColors.amber,
                 ),
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
               FilledButton(
                 onPressed: () {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Day closing reconciled locally.')),
+                    const SnackBar(
+                      content: Text('Day closing reconciled locally.'),
+                    ),
                   );
                 },
                 child: const Text('Confirm'),
@@ -228,7 +297,12 @@ class _BookRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
           Text(
             value,
             style: TextStyle(

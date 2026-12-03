@@ -36,11 +36,23 @@ class SalesScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s.isHi ? 'कुल बिक्री (${list.length})' : 'Total Sales (${list.length})',
-                                style: const TextStyle(fontSize: 12, color: KhataColors.mutedSlate)),
+                            Text(
+                              s.isHi
+                                  ? 'कुल बिक्री (${list.length})'
+                                  : 'Total Sales (${list.length})',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: KhataColors.mutedSlate,
+                              ),
+                            ),
                             const SizedBox(height: 4),
-                            Text('$symbol${totalSales.toStringAsFixed(2)}',
-                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                            Text(
+                              '$symbol${totalSales.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -54,15 +66,22 @@ class SalesScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s.isHi ? 'कुल बकाया (Due)' : 'Total Due',
-                                style: const TextStyle(fontSize: 12, color: KhataColors.mutedSlate)),
+                            Text(
+                              s.isHi ? 'कुल बकाया (Due)' : 'Total Due',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: KhataColors.mutedSlate,
+                              ),
+                            ),
                             const SizedBox(height: 4),
                             Text(
                               '$symbol${totalDue.toStringAsFixed(2)}',
                               style: TextStyle(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w800,
-                                color: totalDue > 0 ? KhataColors.accentCoral : KhataColors.emerald,
+                                color: totalDue > 0
+                                    ? KhataColors.accentCoral
+                                    : KhataColors.emerald,
                               ),
                             ),
                           ],
@@ -77,7 +96,9 @@ class SalesScreen extends ConsumerWidget {
               child: list.isEmpty
                   ? Center(
                       child: Text(
-                        s.isHi ? 'अभी कोई बिल नहीं बना है।' : 'No bills yet. Make your first sale in POS!',
+                        s.isHi
+                            ? 'अभी कोई बिल नहीं बना है।'
+                            : 'No bills yet. Make your first sale in POS!',
                         style: const TextStyle(color: KhataColors.mutedSlate),
                       ),
                     )
@@ -87,36 +108,59 @@ class SalesScreen extends ConsumerWidget {
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (_, idx) {
                         final inv = list[idx];
-                        final dt = DateTime.fromMillisecondsSinceEpoch(inv.createdAt);
-                        final dateStr = DateFormat('dd MMM, hh:mm a').format(dt);
+                        final dt = DateTime.fromMillisecondsSinceEpoch(
+                          inv.createdAt,
+                        );
+                        final dateStr = DateFormat('dd MMM, hh:mm a')
+                            .format(dt);
                         final statusColor = inv.status == 'paid'
                             ? KhataColors.emerald
-                            : (inv.status == 'partial' ? KhataColors.amber : KhataColors.danger);
+                            : (inv.status == 'partial'
+                                  ? KhataColors.amber
+                                  : KhataColors.danger);
 
                         return Card(
                           child: ListTile(
-                            onTap: () => _showInvoiceDetail(context, ref, symbol, inv),
+                            onTap: () =>
+                                _showInvoiceDetail(context, ref, symbol, inv),
                             title: Row(
                               children: [
-                                Text(inv.billNo, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                Text(
+                                  inv.billNo,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                                 const SizedBox(width: 8),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: statusColor.withOpacity(0.12),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     inv.status.toUpperCase(),
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: statusColor),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: statusColor,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            subtitle: Text('${inv.partyName} • $dateStr • ${inv.paymentModes.toUpperCase()}'),
+                            subtitle: Text(
+                              '${inv.partyName} • $dateStr • ${inv.paymentModes.toUpperCase()}',
+                            ),
                             trailing: Text(
                               '$symbol${inv.grandTotal.toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         );
@@ -129,7 +173,12 @@ class SalesScreen extends ConsumerWidget {
     );
   }
 
-  void _showInvoiceDetail(BuildContext context, WidgetRef ref, String symbol, InvoiceRecord inv) {
+  void _showInvoiceDetail(
+    BuildContext context,
+    WidgetRef ref,
+    String symbol,
+    InvoiceRecord inv,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => Padding(
@@ -138,8 +187,10 @@ class SalesScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${inv.billNo} — ${inv.partyName}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(
+              '${inv.billNo} — ${inv.partyName}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
             const Divider(),
             for (final item in inv.items)
               Padding(
@@ -147,9 +198,15 @@ class SalesScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(child: Text('${item.name} (${item.qty} ${item.unit} x $symbol${item.unitPrice})')),
-                    Text('$symbol${item.lineTotal.toStringAsFixed(2)}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Expanded(
+                      child: Text(
+                        '${item.name} (${item.qty} ${item.unit} x $symbol${item.unitPrice})',
+                      ),
+                    ),
+                    Text(
+                      '$symbol${item.lineTotal.toStringAsFixed(2)}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ],
                 ),
               ),
@@ -164,9 +221,17 @@ class SalesScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Grand Total', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                Text('$symbol${inv.grandTotal.toStringAsFixed(2)}',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const Text(
+                  'Grand Total',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                Text(
+                  '$symbol${inv.grandTotal.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
               ],
             ),
             if (inv.docType == 'invoice') ...[
@@ -177,16 +242,23 @@ class SalesScreen extends ConsumerWidget {
                     child: OutlinedButton.icon(
                       onPressed: () async {
                         final biz = await ref.read(businessProvider.future);
-                        final prods = ref.read(productsProvider).valueOrNull ?? [];
+                        final prods =
+                            ref.read(productsProvider).valueOrNull ?? [];
                         final returnLines = <CartLine>[];
                         for (final it in inv.items) {
-                          final match = prods.where((p) => p.name == it.name).toList();
+                          final match = prods
+                              .where((p) => p.name == it.name)
+                              .toList();
                           if (match.isNotEmpty) {
-                            returnLines.add(CartLine(product: match.first, qty: it.qty));
+                            returnLines.add(
+                              CartLine(product: match.first, qty: it.qty),
+                            );
                           }
                         }
                         if (returnLines.isEmpty) return;
-                        await ref.read(khataDbProvider).saveInvoice(
+                        await ref
+                            .read(khataDbProvider)
+                            .saveInvoice(
                               biz: biz,
                               docType: 'return',
                               lines: returnLines,
@@ -222,7 +294,11 @@ class SalesScreen extends ConsumerWidget {
                         if (ctx.mounted) {
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Return recorded for ${inv.billNo} & stock restored.')),
+                            SnackBar(
+                              content: Text(
+                                'Return recorded for ${inv.billNo} & stock restored.',
+                              ),
+                            ),
                           );
                         }
                       },

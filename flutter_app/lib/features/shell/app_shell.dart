@@ -35,17 +35,33 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (!biz.setupCompleted && !_promptShown) {
         _promptShown = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _showOptionalQuickSetup(context, biz);
+          if (mounted) context.go('/onboarding');
         });
       }
     });
 
     final destinations = [
-      (icon: Icons.point_of_sale_outlined, selected: Icons.point_of_sale, label: s.tabPos),
-      (icon: Icons.receipt_long_outlined, selected: Icons.receipt_long, label: s.tabSales),
-      (icon: Icons.inventory_2_outlined, selected: Icons.inventory_2, label: s.tabProducts),
+      (
+        icon: Icons.point_of_sale_outlined,
+        selected: Icons.point_of_sale,
+        label: s.tabPos,
+      ),
+      (
+        icon: Icons.receipt_long_outlined,
+        selected: Icons.receipt_long,
+        label: s.tabSales,
+      ),
+      (
+        icon: Icons.inventory_2_outlined,
+        selected: Icons.inventory_2,
+        label: s.tabProducts,
+      ),
       (icon: Icons.people_outline, selected: Icons.people, label: s.tabKhata),
-      (icon: Icons.grid_view_outlined, selected: Icons.grid_view, label: s.tabMore),
+      (
+        icon: Icons.grid_view_outlined,
+        selected: Icons.grid_view,
+        label: s.tabMore,
+      ),
     ];
 
     void onTap(int idx) {
@@ -71,7 +87,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   color: KhataColors.brandNavy,
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 20),
+                child: const Icon(
+                  Icons.storefront_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Column(
@@ -81,7 +101,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                     children: [
                       Text(
                         bizAsync.valueOrNull?.name ?? s.appName,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const Icon(Icons.arrow_drop_down, size: 18),
                     ],
@@ -115,14 +138,15 @@ class _AppShellState extends ConsumerState<AppShell> {
           if (pins.isNotEmpty)
             IconButton(
               tooltip: 'Lock Counter',
-              onPressed: () => ref.read(appLockedProvider.notifier).state = true,
+              onPressed: () =>
+                  ref.read(appLockedProvider.notifier).state = true,
               icon: const Icon(Icons.lock_outline),
             ),
           IconButton(
             tooltip: 'EN / हिन्दी',
             onPressed: () {
               final cur = ref.read(localeProvider);
-              ref.read(localeProvider.notifier).state = cur == 'en' ? 'hi' : 'en';
+              setAppLocale(ref, cur == 'en' ? 'hi' : 'en');
             },
             icon: Text(
               s.isHi ? 'EN' : 'हि',
@@ -182,89 +206,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
     );
   }
-
-  Future<void> _showOptionalQuickSetup(BuildContext context, BusinessProfile biz) async {
-    final s = ref.read(stringsProvider);
-    final nameCtrl = TextEditingController(text: biz.name);
-    final gstCtrl = TextEditingController(text: biz.gstin);
-    final upiCtrl = TextEditingController(text: biz.upiId);
-    var selectedTax = biz.taxMode;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(s.shopSetupTitle),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    s.isHi
-                        ? 'कोई लॉगिन या खाता जरूरी नहीं है। सब डेटा आपके डिवाइस पर सुरक्षित रहता है।'
-                        : 'No login or account required. All data stays locally on your device.',
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(labelText: s.isHi ? 'दुकान का नाम' : 'Shop Name'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<TaxMode>(
-                    value: selectedTax,
-                    decoration: InputDecoration(labelText: s.isHi ? 'टैक्स मोड' : 'Tax Mode'),
-                    items: const [
-                      DropdownMenuItem(value: TaxMode.indiaGst, child: Text('India GST (CGST/SGST/IGST)')),
-                      DropdownMenuItem(value: TaxMode.uaeVat, child: Text('UAE / Standard VAT')),
-                      DropdownMenuItem(value: TaxMode.saudiZatca, child: Text('Saudi ZATCA Fatoora')),
-                      DropdownMenuItem(value: TaxMode.none, child: Text('No Tax / Composition')),
-                    ],
-                    onChanged: (v) => setState(() => selectedTax = v ?? TaxMode.indiaGst),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: gstCtrl,
-                    decoration: const InputDecoration(labelText: 'GSTIN / Tax ID (Optional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: upiCtrl,
-                    decoration: const InputDecoration(labelText: 'UPI ID for QR Pay (Optional)'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await ref.read(businessProvider.notifier).updateProfile(biz.copyWith(setupCompleted: true));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: Text(s.skipForNow),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final updated = biz.copyWith(
-                  name: nameCtrl.text.trim().isEmpty ? 'My Shop' : nameCtrl.text.trim(),
-                  gstin: gstCtrl.text.trim().toUpperCase(),
-                  upiId: upiCtrl.text.trim(),
-                  taxMode: selectedTax,
-                  setupCompleted: true,
-                );
-                await ref.read(businessProvider.notifier).updateProfile(updated);
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: Text(s.isHi ? 'शुरू करें' : 'Start Billing'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _LocalPinLockScreen extends ConsumerStatefulWidget {
@@ -272,7 +213,8 @@ class _LocalPinLockScreen extends ConsumerStatefulWidget {
   const _LocalPinLockScreen({required this.businessId});
 
   @override
-  ConsumerState<_LocalPinLockScreen> createState() => _LocalPinLockScreenState();
+  ConsumerState<_LocalPinLockScreen> createState() =>
+      _LocalPinLockScreenState();
 }
 
 class _LocalPinLockScreenState extends ConsumerState<_LocalPinLockScreen> {
@@ -297,21 +239,34 @@ class _LocalPinLockScreenState extends ConsumerState<_LocalPinLockScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.lock_rounded, size: 42, color: KhataColors.brandNavy),
+                  const Icon(
+                    Icons.lock_rounded,
+                    size: 42,
+                    color: KhataColors.brandNavy,
+                  ),
                   const SizedBox(height: 12),
-                  const Text('Counter Locked', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const Text(
+                    'Counter Locked',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _pinCtrl,
                     obscureText: true,
                     keyboardType: TextInputType.number,
                     onSubmitted: (_) => _unlock(),
-                    decoration: InputDecoration(labelText: 'Enter Local PIN', errorText: _error),
+                    decoration: InputDecoration(
+                      labelText: 'Enter Local PIN',
+                      errorText: _error,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(onPressed: _unlock, child: const Text('Unlock')),
+                    child: FilledButton(
+                      onPressed: _unlock,
+                      child: const Text('Unlock'),
+                    ),
                   ),
                 ],
               ),
@@ -323,7 +278,9 @@ class _LocalPinLockScreenState extends ConsumerState<_LocalPinLockScreen> {
   }
 
   Future<void> _unlock() async {
-    final staff = await ref.read(khataDbProvider).verifyStaffPin(widget.businessId, _pinCtrl.text);
+    final staff = await ref
+        .read(khataDbProvider)
+        .verifyStaffPin(widget.businessId, _pinCtrl.text);
     if (staff != null) {
       ref.read(appLockedProvider.notifier).state = false;
     } else {

@@ -94,9 +94,9 @@ class PriceTier {
 
   Map<String, dynamic> toJson() => {'minQty': minQty, 'unitPrice': unitPrice};
   factory PriceTier.fromJson(Map<String, dynamic> j) => PriceTier(
-        minQty: (j['minQty'] as num).toDouble(),
-        unitPrice: (j['unitPrice'] as num).toDouble(),
-      );
+    minQty: (j['minQty'] as num).toDouble(),
+    unitPrice: (j['unitPrice'] as num).toDouble(),
+  );
 }
 
 class ProductItem {
@@ -162,6 +162,32 @@ class ProductItem {
   }
 
   String tiersJson() => jsonEncode(priceTiers.map((e) => e.toJson()).toList());
+
+  ProductItem copyWith({double? sellPrice, double? mrp, double? stockQty}) {
+    return ProductItem(
+      id: id,
+      businessId: businessId,
+      category: category,
+      name: name,
+      sku: sku,
+      barcode: barcode,
+      hsnCode: hsnCode,
+      unit: unit,
+      packUnit: packUnit,
+      packSize: packSize,
+      costPrice: costPrice,
+      sellPrice: sellPrice ?? this.sellPrice,
+      mrp: mrp ?? this.mrp,
+      taxRate: taxRate,
+      taxInclusive: taxInclusive,
+      cessRate: cessRate,
+      stockQty: stockQty ?? this.stockQty,
+      lowStockAlert: lowStockAlert,
+      trackExpiry: trackExpiry,
+      expiryDate: expiryDate,
+      priceTiers: priceTiers,
+    );
+  }
 }
 
 class CartLine {
@@ -374,14 +400,15 @@ class PurchaseOrderItem {
   double get lineTotal => qty * costPrice;
 
   Map<String, dynamic> toJson() => {
-        'productId': productId,
-        'name': name,
-        'unit': unit,
-        'qty': qty,
-        'costPrice': costPrice,
-      };
+    'productId': productId,
+    'name': name,
+    'unit': unit,
+    'qty': qty,
+    'costPrice': costPrice,
+  };
 
-  factory PurchaseOrderItem.fromJson(Map<String, dynamic> j) => PurchaseOrderItem(
+  factory PurchaseOrderItem.fromJson(Map<String, dynamic> j) =>
+      PurchaseOrderItem(
         productId: j['productId'] as String,
         name: j['name'] as String,
         unit: (j['unit'] ?? 'pcs') as String,
@@ -473,5 +500,3 @@ class HsnSummaryRow {
 
   HsnSummaryRow(this.hsnCode);
 }
-
-

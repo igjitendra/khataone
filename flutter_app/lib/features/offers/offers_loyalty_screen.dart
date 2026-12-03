@@ -16,11 +16,18 @@ class OffersLoyaltyScreen extends ConsumerWidget {
     final symbol = biz?.currencySymbol ?? '₹';
     final offersAsync = ref.watch(offersProvider);
     final parties = ref.watch(partiesProvider).valueOrNull ?? [];
-    final loyalCustomers = parties.where((p) => p.kind == 'customer' && p.loyaltyPoints > 0).toList()
-      ..sort((a, b) => b.loyaltyPoints.compareTo(a.loyaltyPoints));
+    final loyalCustomers =
+        parties
+            .where((p) => p.kind == 'customer' && p.loyaltyPoints > 0)
+            .toList()
+          ..sort((a, b) => b.loyaltyPoints.compareTo(a.loyaltyPoints));
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.isHi ? 'ऑफ़र व लॉयल्टी पॉइंट्स' : 'Offers & Loyalty Points')),
+      appBar: AppBar(
+        title: Text(
+          s.isHi ? 'ऑफ़र व लॉयल्टी पॉइंट्स' : 'Offers & Loyalty Points',
+        ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddOfferDialog(context, ref),
         icon: const Icon(Icons.local_offer),
@@ -32,14 +39,18 @@ class OffersLoyaltyScreen extends ConsumerWidget {
         data: (offers) => ListView(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
           children: [
-            Text(s.isHi ? 'सक्रिय डिस्काउंट ऑफ़र' : 'Discount Offers',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text(
+              s.isHi ? 'सक्रिय डिस्काउंट ऑफ़र' : 'Discount Offers',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 8),
             if (offers.isEmpty)
               const Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('No offers created yet. Tap + to add a percentage or min-bill offer.'),
+                  child: Text(
+                    'No offers created yet. Tap + to add a percentage or min-bill offer.',
+                  ),
                 ),
               )
             else
@@ -49,29 +60,40 @@ class OffersLoyaltyScreen extends ConsumerWidget {
                   child: Card(
                     child: SwitchListTile(
                       value: o.isActive,
-                      onChanged: (v) => ref.read(offersProvider.notifier).toggle(o.id, v),
-                      title: Text(o.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      onChanged: (v) =>
+                          ref.read(offersProvider.notifier).toggle(o.id, v),
+                      title: Text(
+                        o.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       subtitle: Text(
                         '${o.discountPct.toStringAsFixed(0)}% OFF'
                         '${o.minBillAmount > 0 ? ' on orders >= $symbol${o.minBillAmount.toStringAsFixed(0)}' : ''}',
                       ),
                       secondary: IconButton(
                         icon: const Icon(Icons.delete_outline),
-                        onPressed: () => ref.read(offersProvider.notifier).remove(o.id),
+                        onPressed: () =>
+                            ref.read(offersProvider.notifier).remove(o.id),
                       ),
                     ),
                   ),
                 ),
 
             const SizedBox(height: 16),
-            Text(s.isHi ? 'ग्राहक लॉयल्टी पॉइंट्स (₹100 = 1 पॉइंट)' : 'Customer Loyalty Points (1 pt / ₹100)',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text(
+              s.isHi
+                  ? 'ग्राहक लॉयल्टी पॉइंट्स (₹100 = 1 पॉइंट)'
+                  : 'Customer Loyalty Points (1 pt / ₹100)',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 8),
             if (loyalCustomers.isEmpty)
               const Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('Customers earn loyalty points automatically when billed in POS.'),
+                  child: Text(
+                    'Customers earn loyalty points automatically when billed in POS.',
+                  ),
                 ),
               )
             else
@@ -82,9 +104,15 @@ class OffersLoyaltyScreen extends ConsumerWidget {
                     child: ListTile(
                       leading: const CircleAvatar(
                         backgroundColor: Color(0x1F2FB27C),
-                        child: Icon(Icons.stars_rounded, color: KhataColors.emerald),
+                        child: Icon(
+                          Icons.stars_rounded,
+                          color: KhataColors.emerald,
+                        ),
                       ),
-                      title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text(
+                        c.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       subtitle: Text(c.phone.isEmpty ? 'Customer' : c.phone),
                       trailing: Chip(label: Text('${c.loyaltyPoints} pts')),
                     ),
@@ -108,28 +136,42 @@ class OffersLoyaltyScreen extends ConsumerWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Offer Title *')),
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Offer Title *'),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: pctCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'Discount %'),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: minCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Minimum Bill Amount (0 = any)'),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Minimum Bill Amount (0 = any)',
+              ),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               if (titleCtrl.text.trim().isEmpty) return;
               final biz = await ref.read(businessProvider.future);
-              await ref.read(offersProvider.notifier).saveOffer(
+              await ref
+                  .read(offersProvider.notifier)
+                  .saveOffer(
                     OfferRule(
                       id: '',
                       businessId: biz.id,
