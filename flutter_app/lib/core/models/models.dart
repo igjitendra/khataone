@@ -163,7 +163,12 @@ class ProductItem {
 
   String tiersJson() => jsonEncode(priceTiers.map((e) => e.toJson()).toList());
 
-  ProductItem copyWith({double? sellPrice, double? mrp, double? stockQty}) {
+  ProductItem copyWith({
+    double? costPrice,
+    double? sellPrice,
+    double? mrp,
+    double? stockQty,
+  }) {
     return ProductItem(
       id: id,
       businessId: businessId,
@@ -175,7 +180,7 @@ class ProductItem {
       unit: unit,
       packUnit: packUnit,
       packSize: packSize,
-      costPrice: costPrice,
+      costPrice: costPrice ?? this.costPrice,
       sellPrice: sellPrice ?? this.sellPrice,
       mrp: mrp ?? this.mrp,
       taxRate: taxRate,

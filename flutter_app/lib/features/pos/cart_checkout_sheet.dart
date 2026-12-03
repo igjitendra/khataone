@@ -45,9 +45,12 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     super.dispose();
   }
 
-  Future<void> _showCustomerPicker(List<PartyItem> customers, bool isHi) async {
+  Future<void> _showCustomerPicker(
+    List<PartyAccount> customers,
+    bool isHi,
+  ) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final picked = await showModalBottomSheet<PartyItem?>(
+    final picked = await showModalBottomSheet<PartyAccount?>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -188,7 +191,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
   }
 
   Future<bool> _promptPayLaterCustomer(
-    List<PartyItem> customers,
+    List<PartyAccount> customers,
     bool isHi,
   ) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;

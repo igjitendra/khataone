@@ -32,9 +32,8 @@ class ProductDetailScreen extends ConsumerWidget {
     for (final inv in invoices) {
       if (inv.docType != 'invoice') continue;
       for (final line in inv.items) {
-        if (line.productId == current.id ||
-            line.name.trim().toLowerCase() ==
-                current.name.trim().toLowerCase()) {
+        if (line.name.trim().toLowerCase() ==
+            current.name.trim().toLowerCase()) {
           unitsSold += line.qty;
           revenue += line.lineTotal;
         }
