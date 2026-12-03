@@ -37,15 +37,15 @@ jobs:
           flutter create --platforms=android --org com.khataone --project-name khataone .
           rm -f test/widget_test.dart
           python3 -c '
+          import os
           p = "android/app/src/main/AndroidManifest.xml"
           txt = open(p).read()
-          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <application"""
-          txt = txt.replace("<application", perms, 1)
-          open(p, "w").write(txt)
+          perms = "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <application"
+          open(p, "w").write(txt.replace("<application", perms, 1))
+          if os.path.exists("android/build.gradle.kts"):
+              open("android/build.gradle.kts", "a").write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        extensions.configure<com.android.build.gradle.LibraryExtension> {\n            compileSdk = 36\n        }\n    }\n}\n")
+          elif os.path.exists("android/build.gradle"):
+              open("android/build.gradle", "a").write("\nsubprojects {\n    plugins.withId(\"com.android.library\") {\n        android {\n            compileSdk 36\n        }\n    }\n}\n")
           '
 
       - name: Install cargo-ndk & build Android .so libraries
