@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/books/books_screen.dart';
+import '../../features/home/home_dashboard_screen.dart';
 import '../../features/import_export/csv_import_screen.dart';
 import '../../features/inventory/purchase_orders_screen.dart';
 import '../../features/inventory/stocktake_expiry_screen.dart';
@@ -28,19 +29,17 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: '/pos',
+  initialLocation: '/home',
   routes: [
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => AppShell(navigationShell: shell),
       branches: [
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/pos', builder: (_, __) => const HomePosScreen()),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(path: '/sales', builder: (_, __) => const SalesScreen()),
+            GoRoute(
+              path: '/home',
+              builder: (_, __) => const HomeDashboardScreen(),
+            ),
           ],
         ),
         StatefulShellBranch(
@@ -53,7 +52,7 @@ final appRouter = GoRouter(
         ),
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/khata', builder: (_, __) => const PartiesScreen()),
+            GoRoute(path: '/sales', builder: (_, __) => const SalesScreen()),
           ],
         ),
         StatefulShellBranch(
@@ -62,6 +61,19 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/pos',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => Scaffold(
+        appBar: AppBar(title: const Text('Quick Sale / POS')),
+        body: const HomePosScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/khata',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const PartiesScreen(),
     ),
     GoRoute(
       path: '/onboarding',
@@ -85,7 +97,9 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/scanner',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (_, __) => const BarcodeScannerScreen(),
+      builder: (_, state) => BarcodeScannerScreen(
+        returnCodeOnly: state.uri.queryParameters['pick'] == '1',
+      ),
     ),
     GoRoute(
       path: '/books',

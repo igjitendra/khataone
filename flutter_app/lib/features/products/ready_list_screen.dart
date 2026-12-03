@@ -165,7 +165,7 @@ class _ReadyListScreenState extends ConsumerState<ReadyListScreen> {
         ),
       );
       if (widget.fromOnboarding) {
-        context.go('/pos');
+        context.go('/home');
       } else {
         Navigator.of(context).pop(true);
       }
@@ -491,7 +491,7 @@ class _ReadyListScreenState extends ConsumerState<ReadyListScreen> {
             children: [
               if (widget.fromOnboarding)
                 TextButton(
-                  onPressed: _saving ? null : () => context.go('/pos'),
+                  onPressed: _saving ? null : () => context.go('/home'),
                   child: Text(s.skipForNow),
                 )
               else

@@ -33,11 +33,14 @@ class AppStrings {
 
   // Navigation Tabs
   String get tabPos => _pick('POS', 'बिलिंग', 'बिलिंग', 'பில்லிங்');
+  String get tabHome => _pick('Home', 'होम', 'होम', 'முகப்பு');
+  String get tabScan => _pick('Scan', 'स्कैन', 'स्कॅन', 'ஸ்கேன்');
   String get tabSales => _pick('Sales', 'बिक्री', 'विक्री', 'விற்பனை');
   String get tabProducts =>
       _pick('Products', 'प्रोडक्ट्स', 'उत्पादने', 'பொருட்கள்');
   String get tabKhata => _pick('Khata', 'खाता', 'खाते', 'கணக்கு');
   String get tabMore => _pick('More', 'और', 'अधिक', 'மேலும்');
+  String get tabManage => _pick('Manage', 'मैनेज', 'व्यवस्थापन', 'நிர்வாகம்');
 
   // POS & Cart
   String get searchProductsHint => _pick(

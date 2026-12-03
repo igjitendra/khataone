@@ -185,7 +185,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.qr_code_scanner),
                         onPressed: () async {
-                          final code = await context.push<String>('/scanner');
+                          final code = await context.push<String>(
+                            '/scanner?pick=1',
+                          );
                           if (code != null)
                             setState(() => _barcodeCtrl.text = code);
                         },

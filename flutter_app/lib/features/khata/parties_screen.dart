@@ -23,6 +23,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     final partiesAsync = ref.watch(partiesProvider);
 
     return Scaffold(
+      appBar: AppBar(title: Text(s.tabKhata)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddPartyDialog(context),
         icon: const Icon(Icons.person_add),

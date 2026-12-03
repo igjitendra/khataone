@@ -107,7 +107,9 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
                   const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: () async {
-                      final scanned = await context.push<String>('/scanner');
+                      final scanned = await context.push<String>(
+                        '/scanner?pick=1',
+                      );
                       if (scanned != null &&
                           scanned.isNotEmpty &&
                           context.mounted) {

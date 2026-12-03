@@ -50,7 +50,11 @@ void main() {
 
   test('AppStrings supports English, Hindi, Marathi, and Tamil', () {
     expect(const AppStrings('en').tabPos, 'POS');
+    expect(const AppStrings('en').tabHome, 'Home');
+    expect(const AppStrings('en').tabScan, 'Scan');
+    expect(const AppStrings('en').tabManage, 'Manage');
     expect(const AppStrings('hi').tabPos, 'बिलिंग');
+    expect(const AppStrings('hi').tabHome, 'होम');
     expect(const AppStrings('mr').tabProducts, 'उत्पादने');
     expect(const AppStrings('ta').tabSales, 'விற்பனை');
   });

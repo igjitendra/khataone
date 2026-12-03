@@ -9,6 +9,14 @@ class KhataColors {
   static const Color amber = Color(0xFFF59E0B);
   static const Color danger = Color(0xFFEF4444);
 
+  // Navigation & accent tokens (aligned with Khazana Home/Nav design)
+  static const Color navIndigo = Color(0xFF6E79F5);
+  static const Color navIndigoLight = Color(0xFF7883FA);
+  static const Color navIndigoDeep = Color(0xFF535EE6);
+  static const Color navDarkBg = Color(0xFF13151C);
+  static const Color navDarkBorder = Color(0xFF232734);
+  static const Color navInactive = Color(0xFF7B8196);
+
   // Dark surface tokens
   static const Color darkBg = Color(0xFF0F1115);
   static const Color darkSurface = Color(0xFF171A21);

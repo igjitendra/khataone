@@ -91,23 +91,27 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  int _step = 0; // 0: Welcome, 1: Niche, 2: Language, 3: Country & Shop
+  int _step =
+      0; // 0: Welcome, 1: Niche, 2: Language, 3: Country & Shop, 4: Tax/GST
   String? _selectedNiche;
   _CountryCurrencyPreset _country = _countryPresets.first;
+  bool? _gstRegistered;
   late TextEditingController _shopNameCtrl;
+  late TextEditingController _gstinCtrl;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final existingName =
-        ref.read(businessProvider).valueOrNull?.name ?? 'My Shop';
-    _shopNameCtrl = TextEditingController(text: existingName);
+    final existing = ref.read(businessProvider).valueOrNull;
+    _shopNameCtrl = TextEditingController(text: existing?.name ?? 'My Shop');
+    _gstinCtrl = TextEditingController(text: existing?.gstin ?? '');
   }
 
   @override
   void dispose() {
     _shopNameCtrl.dispose();
+    _gstinCtrl.dispose();
     super.dispose();
   }
 
@@ -149,7 +153,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Backup restored locally!')));
-      context.go('/pos');
+      context.go('/home');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -166,7 +170,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       await ref
           .read(businessProvider.notifier)
           .updateProfile(biz.copyWith(setupCompleted: true));
-      if (mounted) context.go('/pos');
+      if (mounted) context.go('/home');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -178,9 +182,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       final niche = _selectedNiche ?? 'grocery';
       final biz = await ref.read(businessProvider.future);
       final cleanName = _shopNameCtrl.text.trim();
+      final isTaxReg = _gstRegistered == true;
+      final resolvedTax = isTaxReg
+          ? (_country.taxMode == TaxMode.none
+                ? TaxMode.indiaGst
+                : _country.taxMode)
+          : TaxMode.none;
       final updated = biz.copyWith(
         name: cleanName.isEmpty ? 'My Shop' : cleanName,
-        taxMode: _country.taxMode,
+        taxMode: resolvedTax,
+        gstin: isTaxReg ? _gstinCtrl.text.trim().toUpperCase() : '',
         currencyCode: _country.currencyCode,
         currencySymbol: _country.symbol,
         setupCompleted: true,
@@ -215,7 +226,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               0 => _buildWelcome(context, s, isDark),
               1 => _buildNicheStep(context, s, isDark),
               2 => _buildLanguageStep(context, s, isDark),
-              _ => _buildLocationStep(context, s, isDark),
+              3 => _buildLocationStep(context, s, isDark),
+              _ => _buildGstStep(context, s, isDark),
             },
           ),
         ),
@@ -413,7 +425,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
         _StepFooter(
-          stepIndex: 1,
+          stepIndex: 0,
           totalSteps: 4,
           enabled: _selectedNiche != null,
           buttonLabel: s.isHi ? 'आगे बढ़ें' : 'Continue',
@@ -493,7 +505,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
         _StepFooter(
-          stepIndex: 2,
+          stepIndex: 1,
           totalSteps: 4,
           enabled: true,
           buttonLabel: s.isHi ? 'आगे बढ़ें' : 'Continue',
@@ -616,14 +628,161 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
         _StepFooter(
+          stepIndex: 2,
+          totalSteps: 4,
+          enabled: true,
+          buttonLabel: s.isHi ? 'आगे बढ़ें' : 'Continue',
+          onPressed: () => setState(() => _step = 4),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGstStep(BuildContext context, AppStrings s, bool isDark) {
+    final taxLabel =
+        _country.taxMode == TaxMode.uaeVat ||
+            _country.taxMode == TaxMode.saudiZatca
+        ? (s.isHi ? 'क्या आप VAT लेते हैं?' : 'Do you charge VAT?')
+        : (s.isHi ? 'क्या आप GST लेते हैं?' : 'Do you charge GST?');
+
+    Widget choiceCard({
+      required bool registered,
+      required IconData icon,
+      required String title,
+    }) {
+      final selected = _gstRegistered == registered;
+      final border = selected
+          ? KhataColors.brandIndigo
+          : (isDark ? KhataColors.darkBorder : KhataColors.lightBorder);
+      final bg = selected
+          ? (isDark
+                ? KhataColors.brandIndigo.withOpacity(0.18)
+                : const Color(0xFFF3F4FF))
+          : (isDark ? KhataColors.darkCard : Colors.white);
+
+      return Expanded(
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: () => setState(() => _gstRegistered = registered),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: border, width: selected ? 1.8 : 1.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: selected
+                            ? KhataColors.brandIndigo
+                            : (isDark
+                                  ? KhataColors.darkBg
+                                  : const Color(0xFFEEEFFE)),
+                        child: Icon(
+                          icon,
+                          color: selected
+                              ? Colors.white
+                              : KhataColors.brandIndigo,
+                          size: 20,
+                        ),
+                      ),
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected
+                              ? KhataColors.brandIndigo
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: selected
+                                ? KhataColors.brandIndigo
+                                : KhataColors.mutedSlate.withOpacity(0.45),
+                            width: 1.8,
+                          ),
+                        ),
+                        child: selected
+                            ? const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: selected ? KhataColors.brandIndigo : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey('step-4'),
+      children: [
+        _StepHeader(title: taxLabel, onBack: () => setState(() => _step = 3)),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            children: [
+              Row(
+                children: [
+                  choiceCard(
+                    registered: true,
+                    icon: Icons.verified_outlined,
+                    title: s.isHi ? 'हाँ, रजिस्टर्ड है' : 'Yes, registered',
+                  ),
+                  const SizedBox(width: 12),
+                  choiceCard(
+                    registered: false,
+                    icon: Icons.receipt_outlined,
+                    title: s.isHi ? 'रजिस्टर्ड नहीं है' : 'Not registered',
+                  ),
+                ],
+              ),
+              if (_gstRegistered == true) ...[
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _gstinCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: s.isHi
+                        ? 'GSTIN / टैक्स नंबर (वैकल्पिक)'
+                        : 'GSTIN / Tax ID (Optional)',
+                    hintText: '27AAAAA0000A1Z5',
+                    prefixIcon: const Icon(Icons.badge_outlined),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        _StepFooter(
           stepIndex: 3,
           totalSteps: 4,
-          enabled: !_saving,
+          enabled: !_saving && _gstRegistered != null,
           buttonLabel: _saving
-              ? (s.isHi ? 'सेव हो रहा है...' : 'Saving...')
-              : (s.isHi
-                    ? 'तैयार प्रोडक्ट्स देखें →'
-                    : 'Continue to Product List'),
+              ? (s.isHi ? 'शुरू हो रहा है...' : 'Setting up...')
+              : (s.isHi ? 'बिक्री शुरू करें (Start selling)' : 'Start selling'),
           onPressed: _finishToReadyCatalog,
         ),
       ],

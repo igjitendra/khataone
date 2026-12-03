@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/catalog/niche_catalogs.dart';
+import '../../core/i18n/app_strings.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 
+/// Khazana-style `Manage` screen — clean grouped feature cards.
+/// 100% offline-first & unlocked (no login, no subscriptions).
 class MoreHubScreen extends ConsumerWidget {
   const MoreHubScreen({super.key});
 
@@ -12,202 +16,340 @@ class MoreHubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
     final biz = ref.watch(businessProvider).valueOrNull;
-    final symbol = biz?.currencySymbol ?? '₹';
-    final invoices = ref.watch(invoicesProvider).valueOrNull ?? [];
-    final expenses = ref.watch(expensesProvider).valueOrNull ?? [];
-
-    final totalRev = invoices.fold(0.0, (a, b) => a + b.grandTotal);
-    final totalExp = expenses.fold(0.0, (a, b) => a + b.amount);
-
-    final tiles = [
-      (
-        title: s.isHi
-            ? 'तैयार प्रोडक्ट कैटलॉग (Ready List)'
-            : 'Ready Product Catalog (By Niche)',
-        sub: s.isHi
-            ? 'किराना, दवाखाना, बेकरी आदि 23 व्यापार के तैयार प्रोडक्ट जोड़ें'
-            : 'Pick from 1,250+ ready items across 23 business types',
-        icon: Icons.playlist_add_check_rounded,
-        color: KhataColors.brandIndigo,
-        route: '/ready-list',
-      ),
-      (
-        title: s.isHi
-            ? 'अनुमान, चालान व रिटर्न'
-            : 'Estimates, Challans & Returns',
-        sub: s.isHi
-            ? '1-टैप में Estimate को बिल में बदलें'
-            : 'Quotes, delivery challans & 1-tap convert to bill',
-        icon: Icons.description_outlined,
-        color: KhataColors.brandIndigo,
-        route: '/documents',
-      ),
-      (
-        title: s.isHi
-            ? 'खरीद ऑर्डर व स्टॉक रिसीव'
-            : 'Purchase Orders & Stock In',
-        sub: s.isHi
-            ? 'सप्लायर से स्टॉक खरीदें व इन्वेंटरी बढ़ाएँ'
-            : 'Order from suppliers & receive stock directly',
-        icon: Icons.local_shipping_outlined,
-        color: KhataColors.amber,
-        route: '/purchase-orders',
-      ),
-      (
-        title: s.isHi
-            ? 'स्टॉक मिलान व एक्सपायरी'
-            : 'Stocktake & Expiry Tracker',
-        sub: s.isHi
-            ? 'फिजिकल गिनती, कम-स्टॉक व एक्सपायरी अलर्ट'
-            : 'Physical count reconciliation & low-stock alerts',
-        icon: Icons.fact_check_outlined,
-        color: KhataColors.emerald,
-        route: '/stocktake',
-      ),
-      (
-        title: s.books,
-        sub:
-            '${s.isHi ? 'कुल बिक्री' : 'Sales'}: $symbol${totalRev.toStringAsFixed(0)} • ${s.isHi ? 'खर्च' : 'Exp'}: $symbol${totalExp.toStringAsFixed(0)}',
-        icon: Icons.menu_book_rounded,
-        color: KhataColors.brandNavy,
-        route: '/books',
-      ),
-      (
-        title: s.isHi
-            ? 'टैक्स, GST व ZATCA रिपोर्ट'
-            : 'Tax, GST & ZATCA Reports',
-        sub: s.isHi
-            ? 'स्लैब ब्रेकअप, HSN सारांश व CSV एक्सपोर्ट'
-            : 'GSTR slab summary, HSN breakdown & ZATCA QR',
-        icon: Icons.account_balance_outlined,
-        color: KhataColors.emerald,
-        route: '/tax-reports',
-      ),
-      (
-        title: s.isHi ? 'ऑफ़र व लॉयल्टी पॉइंट्स' : 'Offers & Loyalty Points',
-        sub: s.isHi
-            ? 'डिस्काउंट नियम और ग्राहक पॉइंट्स'
-            : 'Discount rules & customer reward points',
-        icon: Icons.local_offer_outlined,
-        color: KhataColors.accentCoral,
-        route: '/offers',
-      ),
-      (
-        title: s.isHi ? 'वैकल्पिक लोकल PIN लॉक' : 'Optional Local Counter PIN',
-        sub: s.isHi
-            ? 'काउंटर लॉक करने के लिए (कोई लॉगिन नहीं)'
-            : 'Optional device counter lock (zero login)',
-        icon: Icons.lock_outline,
-        color: KhataColors.brandNavy,
-        route: '/staff-pins',
-      ),
-      (
-        title: s.printKit,
-        sub: s.isHi
-            ? 'बारकोड लेबल, प्राइस टैग व LAN प्रिंटर'
-            : 'Barcode labels, price tags & ESC/POS printer',
-        icon: Icons.style_rounded,
-        color: KhataColors.accentCoral,
-        route: '/printkit',
-      ),
-      (
-        title: s.isHi ? 'CSV इम्पोर्ट / एक्सपोर्ट' : 'CSV Import & Export',
-        sub: s.isHi
-            ? 'एक्सेल/CSV से प्रोडक्ट्स अपलोड व डाउनलोड करें'
-            : 'Bulk import or export catalog CSV offline',
-        icon: Icons.table_view_outlined,
-        color: KhataColors.brandIndigo,
-        route: '/csv-import',
-      ),
-      (
-        title: s.isHi
-            ? 'व्यापार बदलें (Multi-Business)'
-            : 'Businesses / Branches',
-        sub: s.isHi
-            ? 'एक ही डिवाइस में कई दुकानें मैनेज करें'
-            : 'Switch or add local businesses (zero login)',
-        icon: Icons.storefront_outlined,
-        color: KhataColors.brandNavy,
-        route: '/businesses',
-      ),
-      (
-        title: s.settings,
-        sub: s.isHi
-            ? 'दुकान प्रोफाइल, GSTIN, UPI व लोकल बैकअप'
-            : 'Shop profile, GSTIN, UPI & local backup',
-        icon: Icons.settings_rounded,
-        color: KhataColors.emerald,
-        route: '/settings',
-      ),
-    ];
+    final nicheId = ref.watch(businessNicheProvider).valueOrNull ?? 'grocery';
+    final nicheInfo = findBusinessNiche(nicheId);
+    final langCode = ref.watch(localeProvider);
+    final langLabel = AppStrings.supportedLanguages
+        .firstWhere(
+          (l) => l.code == langCode,
+          orElse: () => AppStrings.supportedLanguages.first,
+        )
+        .label;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 96),
       children: [
-        Card(
-          color: KhataColors.brandNavy,
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.verified_user_outlined,
-                  color: KhataColors.emeraldBright,
-                  size: 32,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.isHi
-                            ? 'KhataOne — 100% ऑफ़लाइन मोड'
-                            : 'KhataOne — 100% Offline-First',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
+        // Top Indigo Shop Card (Zero Login Local Shop Identity)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [KhataColors.brandIndigo, KhataColors.brandNavy],
+            ),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: Colors.white.withOpacity(0.18),
+                child: Icon(nicheInfo.icon, color: Colors.white, size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      biz?.name ?? s.appName,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.isHi
-                            ? 'बिना किसी लॉगिन के आपका पूरा डेटा सुरक्षित रूप से इसी डिवाइस की SQLite फ़ाइल में सेव है।'
-                            : 'No login required. All bills, stock and khata stay safely in local SQLite on this device.',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.82),
-                          fontSize: 12,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${nicheInfo.label(s.isHi)} • ${s.offlineBadge}',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.82),
+                        fontSize: 12,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              IconButton(
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.edit_outlined, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Group 1: Shop, Businesses & Lock
+        _ManageGroupCard(
+          items: [
+            _ManageRow(
+              icon: Icons.storefront_outlined,
+              title: s.isHi
+                  ? 'दुकान सेटिंग्स (Shop settings)'
+                  : 'Shop settings',
+              onTap: () => context.push('/settings'),
+            ),
+            _ManageRow(
+              icon: Icons.business_outlined,
+              title: s.isHi ? 'व्यापार / दुकानें (Businesses)' : 'Businesses',
+              onTap: () => context.push('/businesses'),
+            ),
+            _ManageRow(
+              icon: Icons.playlist_add_check_rounded,
+              title: s.isHi ? 'तैयार प्रोडक्ट कैटलॉग' : 'Ready product catalog',
+              trailingText: nicheInfo.labelEn,
+              onTap: () => context.push('/ready-list'),
+            ),
+            _ManageRow(
+              icon: Icons.fingerprint_rounded,
+              title: s.isHi ? 'ऐप लॉक / स्टाफ़ PIN' : 'App lock & Staff PINs',
+              onTap: () => context.push('/staff-pins'),
+            ),
+            _ManageRow(
+              icon: Icons.print_outlined,
+              title: s.isHi ? 'हार्डवेयर व प्रिंटर' : 'Hardware & Printers',
+              onTap: () => context.push('/printkit'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Group 2: Backup & Data
+        _ManageGroupCard(
+          items: [
+            _ManageRow(
+              icon: Icons.shield_outlined,
+              iconColor: KhataColors.accentCoral,
+              title: s.isHi ? 'बैकअप व रीस्टोर' : 'Backup & Restore',
+              onTap: () => context.push('/settings'),
+            ),
+            _ManageRow(
+              icon: Icons.table_view_outlined,
+              title: s.isHi
+                  ? 'CSV इम्पोर्ट / एक्सपोर्ट'
+                  : 'Export & Import CSV',
+              onTap: () => context.push('/csv-import'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Group 3: Books, Khata & Inventory
+        _ManageGroupCard(
+          items: [
+            _ManageRow(
+              icon: Icons.menu_book_outlined,
+              title: s.isHi ? 'रोज़नामचा (Day Book)' : 'Day Book',
+              onTap: () => context.push('/books'),
+            ),
+            _ManageRow(
+              icon: Icons.people_outline,
+              title: s.isHi ? 'उधार खाता / पार्टियाँ' : 'Parties & Khata',
+              onTap: () => context.push('/khata'),
+            ),
+            _ManageRow(
+              icon: Icons.description_outlined,
+              title: s.isHi ? 'अनुमान व चालान' : 'Estimates & Challans',
+              onTap: () => context.push('/documents'),
+            ),
+            _ManageRow(
+              icon: Icons.local_shipping_outlined,
+              title: s.isHi
+                  ? 'डिस्ट्रीब्यूटर ऑर्डर (PO)'
+                  : 'Order from distributor',
+              onTap: () => context.push('/purchase-orders'),
+            ),
+            _ManageRow(
+              icon: Icons.warehouse_outlined,
+              title: s.isHi ? 'इन्वेंटरी व एक्सपायरी' : 'Inventory & Expiry',
+              onTap: () => context.push('/stocktake'),
+            ),
+            _ManageRow(
+              icon: Icons.bar_chart_rounded,
+              title: s.isHi
+                  ? 'टैक्स व GST रिपोर्ट्स'
+                  : 'Reports (GST / HSN / ZATCA)',
+              onTap: () => context.push('/tax-reports'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Group 4: Print Kit & Offers
+        _ManageGroupCard(
+          items: [
+            _ManageRow(
+              icon: Icons.style_outlined,
+              title: s.isHi ? 'शॉप प्रिंट किट (PrintKit)' : 'Shop print kit',
+              onTap: () => context.push('/printkit'),
+            ),
+            _ManageRow(
+              icon: Icons.local_offer_outlined,
+              title: s.isHi
+                  ? 'ऑफ़र व लॉयल्टी पॉइंट्स'
+                  : 'Loyalty points & Offers',
+              onTap: () => context.push('/offers'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Group 5: Theme, Language & Setup Wizard
+        _ManageGroupCard(
+          items: [
+            _ManageRow(
+              icon: Icons.brightness_6_outlined,
+              title: s.isHi ? 'थीम (Theme)' : 'Theme',
+              trailingText: isDark
+                  ? (s.isHi ? 'डार्क' : 'Dark')
+                  : (s.isHi ? 'लाइट' : 'Light'),
+              onTap: () {
+                final cur = ref.read(themeModeProvider);
+                ref.read(themeModeProvider.notifier).state =
+                    cur == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+              },
+            ),
+            _ManageRow(
+              icon: Icons.translate,
+              title: s.isHi ? 'भाषा (Language)' : 'Language',
+              trailingText: langLabel,
+              onTap: () => _pickLanguage(context, ref, langCode),
+            ),
+            _ManageRow(
+              icon: Icons.auto_fix_high_outlined,
+              title: s.isHi ? 'सेटअप विज़ार्ड फिर चलाएँ' : 'Shop Setup Wizard',
+              onTap: () => context.push('/onboarding'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Center(
+          child: Text(
+            'KhataOne • v1.0.0 (100% Offline)',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        for (final t in tiles)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                onTap: () => context.push(t.route),
-                leading: CircleAvatar(
-                  backgroundColor: t.color.withOpacity(0.12),
-                  child: Icon(t.icon, color: t.color),
+      ],
+    );
+  }
+
+  void _pickLanguage(BuildContext context, WidgetRef ref, String current) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final l in AppStrings.supportedLanguages)
+              ListTile(
+                leading: Radio<String>(
+                  value: l.code,
+                  groupValue: current,
+                  onChanged: (v) async {
+                    if (v != null) await setAppLocale(ref, v);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
                 ),
                 title: Text(
-                  t.title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  l.label,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Text(t.sub),
-                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await setAppLocale(ref, l.code);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ManageRow {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? trailingText;
+  final VoidCallback onTap;
+
+  const _ManageRow({
+    required this.icon,
+    this.iconColor = KhataColors.brandIndigo,
+    required this.title,
+    this.trailingText,
+    required this.onTap,
+  });
+}
+
+class _ManageGroupCard extends StatelessWidget {
+  final List<_ManageRow> items;
+  const _ManageGroupCard({required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 58,
+                color: Theme.of(context).dividerColor.withOpacity(0.18),
+              ),
+            ListTile(
+              onTap: items[i].onTap,
+              leading: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? items[i].iconColor.withOpacity(0.16)
+                      : items[i].iconColor.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(items[i].icon, size: 19, color: items[i].iconColor),
+              ),
+              title: Text(
+                items[i].title,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (items[i].trailingText != null)
+                    Text(
+                      items[i].trailingText!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }
