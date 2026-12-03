@@ -1,0 +1,22 @@
+[package]
+name = "khataone_core"
+version = "1.0.0"
+edition = "2021"
+description = "KhataOne 100% offline-first POS, accounting, GST/ZATCA tax, ESC/POS print, and Zstd backup engine"
+
+[lib]
+name = "khataone_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+zstd = "0.13"
+uuid = { version = "1.10", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+thiserror = "1.0"
+csv = "1.3"

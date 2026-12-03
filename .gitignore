@@ -1,0 +1,16 @@
+rust_core/target/
+flutter_app/.dart_tool/
+flutter_app/.packages
+flutter_app/build/
+flutter_app/android/
+flutter_app/ios/
+flutter_app/macos/
+flutter_app/windows/
+flutter_app/linux/
+flutter_app/web/
+*.apk
+*.aab
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
