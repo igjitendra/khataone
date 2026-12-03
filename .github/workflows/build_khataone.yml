@@ -39,8 +39,34 @@ jobs:
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           txt = open(p).read()
-          perms = "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <application"
-          open(p, "w").write(txt.replace("<application", perms, 1))
+          perms = "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-feature android:name=\"android.hardware.camera.any\" android:required=\"false\"/>\n    <application"
+          txt = txt.replace("<application", perms, 1)
+          mlkit = "<meta-data android:name=\"com.google.mlkit.vision.DEPENDENCIES\" android:value=\"barcode\"/>\n    </application>"
+          txt = txt.replace("</application>", mlkit, 1)
+          open(p, "w").write(txt)
+          '
+          cat <<'EOF' > android/app/proguard-rules.pro
+          -keep class io.flutter.plugins.** { *; }
+          -keep class dev.steenbakker.mobile_scanner.** { *; }
+          -keep class com.google.mlkit.** { *; }
+          -dontwarn com.google.mlkit.**
+          -keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+          -keep class com.google.android.libraries.barhopper.** { *; }
+          -keep class androidx.camera.** { *; }
+          -dontwarn androidx.camera.**
+          -keep class androidx.lifecycle.** { *; }
+          EOF
+          python3 -c '
+          import os
+          for gp in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+              if os.path.exists(gp):
+                  s = open(gp).read()
+                  if "isMinifyEnabled" not in s and "minifyEnabled" not in s:
+                      if gp.endswith(".kts"):
+                          s = s.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"debug\")\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")")
+                      else:
+                          s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.debug\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"")
+                      open(gp, "w").write(s)
           '
 
       - name: Install cargo-ndk & build Android .so libraries
