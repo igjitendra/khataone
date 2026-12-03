@@ -35,6 +35,7 @@ jobs:
         working-directory: flutter_app
         run: |
           flutter create --platforms=android --org com.khataone --project-name khataone .
+          rm -f test/widget_test.dart
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           txt = open(p).read()
