@@ -259,73 +259,84 @@ class _HomePosScreenState extends ConsumerState<HomePosScreen> {
             posBody,
             if (cart.lines.isNotEmpty)
               Positioned(
-                left: 14,
-                right: 14,
+                left: 16,
+                right: 16,
                 bottom: 14,
                 child: Material(
-                  elevation: 6,
-                  borderRadius: BorderRadius.circular(16),
-                  color: KhataColors.brandNavy,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      builder: (_) => const SizedBox(
-                        height: 680,
-                        child: CartCheckoutPanel(isEmbedded: false),
+                  elevation: 8,
+                  shadowColor: KhataColors.brandIndigo.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(28),
+                  clipBehavior: Clip.antiAlias,
+                  child: Ink(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          KhataColors.navIndigo,
+                          KhataColors.brandIndigo,
+                        ],
                       ),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.16),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${cart.totalQty.toStringAsFixed(cart.totalQty % 1 == 0 ? 0 : 1)} ${s.isHi ? 'आइटम' : 'items'}',
-                              style: const TextStyle(
+                    child: InkWell(
+                      onTap: () => context.push('/cart'),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.22),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.shopping_bag_outlined,
                                 color: Colors.white,
-                                fontWeight: FontWeight.w700,
+                                size: 19,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '$symbol${totals.grandTotal.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${s.isHi ? 'कार्ट देखें' : 'View cart'} • ${cart.totalQty.toStringAsFixed(cart.totalQty % 1 == 0 ? 0 : 1)}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            s.checkout,
-                            style: const TextStyle(
-                              color: KhataColors.emeraldBright,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$symbol${totals.grandTotal.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      color: KhataColors.brandIndigo,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 16,
+                                    color: KhataColors.brandIndigo,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: KhataColors.emeraldBright,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

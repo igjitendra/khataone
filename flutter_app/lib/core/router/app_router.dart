@@ -11,11 +11,14 @@ import '../../features/more/more_hub_screen.dart';
 import '../../features/offers/offers_loyalty_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pos/barcode_scanner_screen.dart';
+import '../../features/pos/cart_checkout_sheet.dart';
 import '../../features/pos/home_pos_screen.dart';
 import '../../features/printkit/printkit_screen.dart';
 import '../../features/products/add_edit_product_screen.dart';
+import '../../features/products/product_detail_screen.dart';
 import '../../features/products/products_screen.dart';
 import '../../features/products/ready_list_screen.dart';
+import '../../features/products/set_prices_screen.dart';
 import '../../features/reports/tax_reports_screen.dart';
 import '../../features/sales/documents_screen.dart';
 import '../../features/sales/sales_screen.dart';
@@ -93,6 +96,22 @@ final appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, state) =>
           AddEditProductScreen(existing: state.extra as ProductItem?),
+    ),
+    GoRoute(
+      path: '/product-detail',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          ProductDetailScreen(product: state.extra as ProductItem),
+    ),
+    GoRoute(
+      path: '/set-prices',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const SetPricesScreen(),
+    ),
+    GoRoute(
+      path: '/cart',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const CartScreen(),
     ),
     GoRoute(
       path: '/scanner',
