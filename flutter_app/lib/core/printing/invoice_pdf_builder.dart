@@ -134,48 +134,8 @@ class InvoicePdfBuilder {
 
     doc.addPage(
       pw.MultiPage(
-        pageTheme: pw.PageTheme(
-          pageFormat: pageFormat,
-          margin: pw.EdgeInsets.all(isA5 ? 16 : 24),
-          buildBackground: (_) => pw.FullPage(
-            ignoreMargins: true,
-            child: pw.Center(
-              child: pw.Transform.rotate(
-                angle: 0.52,
-                child: pw.Text(
-                  'KHATAONE',
-                  style: pw.TextStyle(
-                    fontSize: isA5 ? 40 : 58,
-                    fontWeight: pw.FontWeight.bold,
-                    color: const PdfColor(0.92, 0.93, 0.96),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        footer: (_) => pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 6),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                'Powered by KhataOne',
-                style: const pw.TextStyle(
-                  fontSize: 7.5,
-                  color: PdfColors.grey500,
-                ),
-              ),
-              pw.Text(
-                inv.billNo,
-                style: const pw.TextStyle(
-                  fontSize: 7.5,
-                  color: PdfColors.grey500,
-                ),
-              ),
-            ],
-          ),
-        ),
+        pageFormat: pageFormat,
+        margin: pw.EdgeInsets.all(isA5 ? 16 : 24),
         build: (_) =>
             _buildA4Body(biz, inv, cfg, look, sym, dtStr, isA5, logoImage),
       ),
@@ -664,6 +624,7 @@ class InvoicePdfBuilder {
     final isSolidBanner =
         layout == InvoiceLayoutStyle.a4Banner ||
         look.motif == InvoiceLookMotif.solidBanner ||
+        look.motif == InvoiceLookMotif.boldAccent ||
         (look.motif == InvoiceLookMotif.accentBar &&
             layout == InvoiceLayoutStyle.a4Modern);
     final isDoubleFrame = look.motif == InvoiceLookMotif.doubleFrame;
@@ -673,6 +634,7 @@ class InvoicePdfBuilder {
     final isGridTable =
         isClassicBoxed ||
         look.motif == InvoiceLookMotif.grid ||
+        look.motif == InvoiceLookMotif.bannerSplit ||
         look.motif == InvoiceLookMotif.checker;
     final scale = isA5 ? 0.85 : 1.0;
 

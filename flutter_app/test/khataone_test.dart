@@ -11,6 +11,7 @@ import 'package:khataone/core/state/app_providers.dart';
 import 'package:khataone/features/more/more_hub_screen.dart';
 import 'package:khataone/features/printkit/invoice_templates_screen.dart';
 import 'package:khataone/features/printkit/print_labels_screen.dart';
+import 'package:khataone/features/settings/settings_screen.dart';
 
 void main() {
   test('Product wholesale tier pricing selects best matching tier', () {
@@ -93,8 +94,8 @@ void main() {
     expect(grocery.first.items.first.unit, 'kg');
   });
 
-  test('All 38 invoice look themes, custom hex colours, A5 & Parcel Kit generate valid PDF bytes', () async {
-    expect(invoiceLookThemes.length, 38);
+  test('All 41 invoice look themes, custom hex colours, A5 & Parcel Kit generate valid PDF bytes', () async {
+    expect(invoiceLookThemes.length, 41);
     expect(InvoiceLayoutStyle.values.length, 7);
 
     expect(
@@ -283,7 +284,36 @@ void main() {
     }
   });
 
-  testWidgets('Invoice preview studio renders paper sizes, looks & watermark', (
+  testWidgets(
+    'Invoice preview studio renders paper sizes, all looks & colour',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _FakeBusinessNotifier()),
+            invoiceTemplateProvider.overrideWith(
+              () => _FakeInvoiceTemplateNotifier(),
+            ),
+          ],
+          child: const MaterialApp(home: InvoiceTemplatesScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Preview'), findsOneWidget);
+      expect(find.text('TAX INVOICE'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Paper size'), 250);
+      expect(find.text('Paper size'), findsOneWidget);
+      expect(find.text('A4'), findsOneWidget);
+      expect(find.text('A5'), findsOneWidget);
+      expect(find.text('80mm'), findsOneWidget);
+      expect(find.text('58mm'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Colour'), 250);
+      expect(find.text('Colour'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Shop settings renders Khazana 3-card hub cleanly', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -294,20 +324,19 @@ void main() {
             () => _FakeInvoiceTemplateNotifier(),
           ),
         ],
-        child: const MaterialApp(home: InvoiceTemplatesScreen()),
+        child: const MaterialApp(home: SettingsScreen()),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Preview'), findsOneWidget);
-    expect(find.text('KHATAONE'), findsOneWidget);
-    expect(find.text('Powered by KhataOne'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Paper size'), 250);
-    expect(find.text('Paper size'), findsOneWidget);
-    expect(find.text('A4'), findsOneWidget);
-    expect(find.text('A5'), findsOneWidget);
-    expect(find.text('80mm'), findsOneWidget);
-    expect(find.text('58mm'), findsOneWidget);
+    expect(find.text('Shop settings'), findsOneWidget);
+    expect(find.text('Business profile'), findsOneWidget);
+    expect(find.text('Tax'), findsOneWidget);
+    expect(find.text('Billing'), findsOneWidget);
+    expect(find.text('Payment options'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Auto WhatsApp'), 250);
+    expect(find.text('Receipt'), findsOneWidget);
+    expect(find.text('Auto WhatsApp'), findsOneWidget);
   });
 
   test(
