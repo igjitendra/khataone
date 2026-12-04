@@ -58,7 +58,10 @@ class BooksScreen extends ConsumerWidget {
                     onPressed: () => context.push('/day-book'),
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.account_balance_outlined, size: 17),
+                    avatar: const Icon(
+                      Icons.account_balance_outlined,
+                      size: 17,
+                    ),
                     label: Text(s.isHi ? 'कैश व बैंक' : 'Cash & bank'),
                     onPressed: () => context.push('/cash-bank'),
                   ),
@@ -231,10 +234,7 @@ class BooksScreen extends ConsumerWidget {
                               ),
                             ),
                             IconButton(
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 20,
-                              ),
+                              icon: const Icon(Icons.delete_outline, size: 20),
                               onPressed: () async {
                                 await ref
                                     .read(khataDbProvider)
@@ -393,9 +393,8 @@ class BooksScreen extends ConsumerWidget {
                       .read(khataDbProvider)
                       .saveDayClosing(
                         businessId: businessId,
-                        closingDate: DateFormat(
-                          'yyyy-MM-dd',
-                        ).format(DateTime.now()),
+                        closingDate: DateFormat('yyyy-MM-dd')
+                            .format(DateTime.now()),
                         expectedCash: expectedCash,
                         countedCash: counted,
                       );
@@ -405,7 +404,9 @@ class BooksScreen extends ConsumerWidget {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Day closing saved & reconciled locally.'),
+                        content: Text(
+                          'Day closing saved & reconciled locally.',
+                        ),
                       ),
                     );
                   }

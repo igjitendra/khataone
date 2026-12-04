@@ -22,8 +22,7 @@ class MoreHubScreen extends ConsumerWidget {
         ref.watch(accountProfileProvider).valueOrNull ?? const AccountProfile();
     final plan =
         ref.watch(planSettingsProvider).valueOrNull ?? const PlanSettings();
-    final recycleCount =
-        ref.watch(recycleBinProvider).valueOrNull?.length ?? 0;
+    final recycleCount = ref.watch(recycleBinProvider).valueOrNull?.length ?? 0;
     final products = ref.watch(productsProvider).valueOrNull ?? [];
     final alertCount = products
         .where((p) => p.isLowStock || p.isOutOfStock)
@@ -183,9 +182,7 @@ class MoreHubScreen extends ConsumerWidget {
             ),
             _ManageRow(
               icon: Icons.local_shipping_outlined,
-              title: s.isHi
-                  ? 'डिस्ट्रीब्यूटर ऑर्डर'
-                  : 'Order from distributor',
+              title: s.isHi ? 'डिस्ट्रीब्यूटर ऑर्डर' : 'Order from distributor',
               onTap: () => context.push('/purchase-orders'),
             ),
             _ManageRow(
@@ -285,9 +282,7 @@ class MoreHubScreen extends ConsumerWidget {
             ),
             _ManageRow(
               icon: Icons.info_outline_rounded,
-              title: s.isHi
-                  ? '${s.appName} के बारे में'
-                  : 'About ${s.appName}',
+              title: s.isHi ? '${s.appName} के बारे में' : 'About ${s.appName}',
               onTap: () => context.push('/about'),
             ),
           ],
@@ -574,10 +569,7 @@ class _AccountHeroCard extends StatelessWidget {
               width: 56,
               height: 56,
               padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: surface,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: surface, shape: BoxShape.circle),
               child: Container(
                 decoration: const BoxDecoration(
                   color: KhataColors.brandIndigo,
@@ -811,10 +803,7 @@ class _CrownIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size * 0.8),
-      painter: _CrownPainter(),
-    );
+    return CustomPaint(size: Size(size, size * 0.8), painter: _CrownPainter());
   }
 }
 

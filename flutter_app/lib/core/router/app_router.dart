@@ -190,12 +190,114 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/offers',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (_, __) => const OffersLoyaltyScreen(),
+      builder: (_, state) => OffersLoyaltyScreen(
+        initialTab: state.uri.queryParameters['tab'] ?? 'offers',
+      ),
     ),
     GoRoute(
       path: '/staff-pins',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, __) => const StaffPinsScreen(),
+    ),
+    GoRoute(
+      path: '/subscription',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const SubscriptionScreen(),
+    ),
+    GoRoute(
+      path: '/staff',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const StaffScreen(),
+    ),
+    GoRoute(
+      path: '/app-lock',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const AppLockScreen(),
+    ),
+    GoRoute(
+      path: '/attendance',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const AttendanceSalaryScreen(),
+    ),
+    GoRoute(
+      path: '/activity-log',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const ActivityLogScreen(),
+    ),
+    GoRoute(
+      path: '/recycle-bin',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const RecycleBinScreen(),
+    ),
+    GoRoute(
+      path: '/hardware',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const HardwareScreen(),
+    ),
+    GoRoute(
+      path: '/notifications',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const NotificationsScreen(),
+    ),
+    GoRoute(
+      path: '/backup',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const BackupRestoreScreen(),
+    ),
+    GoRoute(
+      path: '/export-all',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const ExportAllDataScreen(),
+    ),
+    GoRoute(
+      path: '/sync',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const MultiDeviceSyncScreen(),
+    ),
+    GoRoute(
+      path: '/day-book',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const DayBookScreen(),
+    ),
+    GoRoute(
+      path: '/cash-bank',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const CashBankScreen(),
+    ),
+    GoRoute(
+      path: '/reports',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const ReportsHubScreen(),
+    ),
+    GoRoute(
+      path: '/refer',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const ReferEarnScreen(),
+    ),
+    GoRoute(
+      path: '/online-catalog',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const OnlineCatalogScreen(),
+    ),
+    GoRoute(
+      path: '/print-labels',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const PrintLabelsScreen(),
+    ),
+    GoRoute(
+      path: '/store-connect',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const StoreConnectScreen(),
+    ),
+    GoRoute(
+      path: '/help',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const HelpSupportScreen(),
+    ),
+    GoRoute(
+      path: '/about',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const AboutAppScreen(),
     ),
   ],
 );
