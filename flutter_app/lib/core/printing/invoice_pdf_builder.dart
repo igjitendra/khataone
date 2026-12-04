@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show Color;
@@ -86,6 +87,17 @@ InvoiceRecord buildSamplePreviewInvoice(BusinessProfile biz) {
 }
 
 class InvoicePdfBuilder {
+  static pw.MemoryImage? _tryLoadLogo(BusinessProfile biz) {
+    if (biz.logoPath.isEmpty) return null;
+    try {
+      final f = File(biz.logoPath);
+      if (!f.existsSync()) return null;
+      return pw.MemoryImage(f.readAsBytesSync());
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<Uint8List> buildPdf({
     required BusinessProfile biz,
     required InvoiceRecord inv,
@@ -96,9 +108,12 @@ class InvoicePdfBuilder {
     final sym = _pdfSymbol(biz);
     final dtStr = DateFormat('dd MMM yyyy, hh:mm a')
         .format(DateTime.fromMillisecondsSinceEpoch(inv.createdAt));
+    final logoImage = _tryLoadLogo(biz);
 
-    if (cfg.layout.isThermal) {
-      final is58 = cfg.layout == InvoiceLayoutStyle.thermal58mm;
+    if (cfg.isThermalPaper) {
+      final is58 =
+          cfg.paperSize == '58mm' ||
+          cfg.layout == InvoiceLayoutStyle.thermal58mm;
       final pageWidth = (is58 ? 58.0 : 80.0) * PdfPageFormat.mm;
       doc.addPage(
         pw.Page(
@@ -107,17 +122,62 @@ class InvoicePdfBuilder {
             double.infinity,
             marginAll: is58 ? 3 * PdfPageFormat.mm : 4 * PdfPageFormat.mm,
           ),
-          build: (_) => _buildThermalBody(biz, inv, cfg, sym, dtStr, is58),
+          build: (_) =>
+              _buildThermalBody(biz, inv, cfg, sym, dtStr, is58, logoImage),
         ),
       );
       return doc.save();
     }
 
+    final isA5 = cfg.paperSize == 'a5';
+    final pageFormat = isA5 ? PdfPageFormat.a5 : PdfPageFormat.a4;
+
     doc.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(26),
-        build: (_) => _buildA4Body(biz, inv, cfg, look, sym, dtStr),
+        pageTheme: pw.PageTheme(
+          pageFormat: pageFormat,
+          margin: pw.EdgeInsets.all(isA5 ? 16 : 24),
+          buildBackground: (_) => pw.FullPage(
+            ignoreMargins: true,
+            child: pw.Center(
+              child: pw.Transform.rotate(
+                angle: 0.52,
+                child: pw.Text(
+                  'KHATAONE',
+                  style: pw.TextStyle(
+                    fontSize: isA5 ? 40 : 58,
+                    fontWeight: pw.FontWeight.bold,
+                    color: const PdfColor(0.92, 0.93, 0.96),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        footer: (_) => pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 6),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Powered by KhataOne',
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColors.grey500,
+                ),
+              ),
+              pw.Text(
+                inv.billNo,
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColors.grey500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        build: (_) =>
+            _buildA4Body(biz, inv, cfg, look, sym, dtStr, isA5, logoImage),
       ),
     );
     return doc.save();
@@ -141,6 +201,7 @@ class InvoicePdfBuilder {
     String sym,
     String dtStr,
     bool is58,
+    pw.MemoryImage? logoImage,
   ) {
     final fs = is58 ? 7.5 : 9.0;
     final fsSmall = is58 ? 6.5 : 7.8;
@@ -157,6 +218,16 @@ class InvoicePdfBuilder {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
+        if (logoImage != null) ...[
+          pw.Center(
+            child: pw.Container(
+              width: is58 ? 32 : 42,
+              height: is58 ? 32 : 42,
+              child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+            ),
+          ),
+          pw.SizedBox(height: 3),
+        ],
         pw.Center(
           child: pw.Text(
             biz.name,
@@ -256,6 +327,12 @@ class InvoicePdfBuilder {
           fs + 1.5,
           bold: true,
         ),
+        pw.SizedBox(height: 2),
+        pw.Text(
+          formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode),
+          style: pw.TextStyle(fontSize: fsSmall),
+        ),
+        pw.SizedBox(height: 2),
         _tRow(
           'Paid (${inv.paymentModes.toUpperCase()})',
           '$sym${inv.paidAmount.toStringAsFixed(2)}',
@@ -293,6 +370,16 @@ class InvoicePdfBuilder {
             style: pw.TextStyle(fontSize: fsSmall),
           ),
         ),
+        pw.SizedBox(height: 4),
+        pw.Center(
+          child: pw.Text(
+            'Powered by KhataOne',
+            style: pw.TextStyle(
+              fontSize: fsSmall - 0.8,
+              color: PdfColors.grey600,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -326,17 +413,24 @@ class InvoicePdfBuilder {
     InvoiceLookTheme look,
     String sym,
     String dtStr,
+    bool isA5,
+    pw.MemoryImage? logoImage,
   ) {
-    final primary = _toPdfColor(look.primary);
-    final accent = _toPdfColor(look.accent);
-    final tint = _toPdfColor(look.tint);
+    final primary = _toPdfColor(cfg.effectivePrimary);
+    final accent = _toPdfColor(cfg.effectiveAccent);
+    final tint = _toPdfColor(cfg.effectiveTint);
     final layout = cfg.layout;
     final heading = _docHeading(biz, inv);
     final isClassicBoxed = layout == InvoiceLayoutStyle.a4Classic;
     final isSolidBanner =
         layout == InvoiceLayoutStyle.a4Banner ||
-        look.motif == InvoiceLookMotif.solidBanner;
+        look.motif == InvoiceLookMotif.solidBanner ||
+        look.motif == InvoiceLookMotif.accentBar &&
+            layout == InvoiceLayoutStyle.a4Modern;
     final isDoubleFrame = look.motif == InvoiceLookMotif.doubleFrame;
+    final isPillHeader = look.motif == InvoiceLookMotif.pillHeader;
+    final scale = isA5 ? 0.85 : 1.0;
+
     final upiData = biz.upiId.isNotEmpty
         ? KhataOfflineDb.instance.native.buildUpiQr(
             biz.upiId,
@@ -346,9 +440,23 @@ class InvoicePdfBuilder {
           )
         : '';
 
+    final logoBox = logoImage == null
+        ? null
+        : pw.Container(
+            width: 38 * scale,
+            height: 38 * scale,
+            margin: const pw.EdgeInsets.only(right: 10),
+            padding: const pw.EdgeInsets.all(2),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.white,
+              borderRadius: pw.BorderRadius.circular(6),
+            ),
+            child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+          );
+
     final headerWidget = isSolidBanner
         ? pw.Container(
-            padding: const pw.EdgeInsets.all(16),
+            padding: EdgeInsets.all(isA5 ? 11 : 15),
             decoration: pw.BoxDecoration(
               color: primary,
               borderRadius: pw.BorderRadius.circular(8),
@@ -357,42 +465,60 @@ class InvoicePdfBuilder {
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      biz.name,
-                      style: pw.TextStyle(
-                        color: PdfColors.white,
-                        fontSize: 20,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    if (biz.address.isNotEmpty)
-                      pw.Text(
-                        biz.address,
-                        style: const pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 10,
+                pw.Expanded(
+                  child: pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      if (logoBox != null) logoBox,
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              biz.name,
+                              style: pw.TextStyle(
+                                color: PdfColors.white,
+                                fontSize: 18 * scale,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            if (biz.ownerName.isNotEmpty)
+                              pw.Text(
+                                'Prop: ${biz.ownerName}',
+                                style: pw.TextStyle(
+                                  color: PdfColors.white,
+                                  fontSize: 8.5 * scale,
+                                ),
+                              ),
+                            if (biz.address.isNotEmpty)
+                              pw.Text(
+                                biz.address,
+                                style: pw.TextStyle(
+                                  color: PdfColors.white,
+                                  fontSize: 9 * scale,
+                                ),
+                              ),
+                            if (biz.phone.isNotEmpty)
+                              pw.Text(
+                                'Ph: ${biz.phone}',
+                                style: pw.TextStyle(
+                                  color: PdfColors.white,
+                                  fontSize: 9 * scale,
+                                ),
+                              ),
+                            if (cfg.showGstin && biz.gstin.isNotEmpty)
+                              pw.Text(
+                                'GSTIN: ${biz.gstin}',
+                                style: pw.TextStyle(
+                                  color: PdfColors.white,
+                                  fontSize: 9 * scale,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    if (biz.phone.isNotEmpty)
-                      pw.Text(
-                        'Ph: ${biz.phone}',
-                        style: const pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 10,
-                        ),
-                      ),
-                    if (cfg.showGstin && biz.gstin.isNotEmpty)
-                      pw.Text(
-                        'GSTIN: ${biz.gstin}',
-                        style: const pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 10,
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -401,23 +527,23 @@ class InvoicePdfBuilder {
                       heading,
                       style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 16,
+                        fontSize: 14 * scale,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    pw.SizedBox(height: 4),
+                    pw.SizedBox(height: 3),
                     pw.Text(
                       'Bill #: ${inv.billNo}',
-                      style: const pw.TextStyle(
+                      style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 11,
+                        fontSize: 10 * scale,
                       ),
                     ),
                     pw.Text(
                       dtStr,
-                      style: const pw.TextStyle(
+                      style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 9.5,
+                        fontSize: 8.5 * scale,
                       ),
                     ),
                   ],
@@ -426,105 +552,130 @@ class InvoicePdfBuilder {
             ),
           )
         : pw.Container(
-            padding: const pw.EdgeInsets.only(bottom: 10),
+            padding: EdgeInsets.all(isPillHeader ? 10 : 0),
             decoration: pw.BoxDecoration(
-              border: pw.Border(
-                bottom: pw.BorderSide(color: accent, width: 2),
-                top: isDoubleFrame
-                    ? pw.BorderSide(color: primary, width: 3)
-                    : pw.BorderSide.none,
-              ),
+              color: isPillHeader ? tint : null,
+              borderRadius: isPillHeader ? pw.BorderRadius.circular(8) : null,
+              border: isPillHeader
+                  ? pw.Border.all(color: accent, width: 1)
+                  : pw.Border(
+                      bottom: pw.BorderSide(color: accent, width: 2),
+                      top: isDoubleFrame
+                          ? pw.BorderSide(color: primary, width: 3)
+                          : pw.BorderSide.none,
+                    ),
             ),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    if (isDoubleFrame) pw.SizedBox(height: 6),
-                    pw.Text(
-                      biz.name,
-                      style: pw.TextStyle(
-                        color: primary,
-                        fontSize: 20,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
+            child: pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 8),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        if (logoBox != null) logoBox,
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              if (isDoubleFrame) pw.SizedBox(height: 4),
+                              pw.Text(
+                                biz.name,
+                                style: pw.TextStyle(
+                                  color: primary,
+                                  fontSize: 18 * scale,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              if (biz.ownerName.isNotEmpty)
+                                pw.Text(
+                                  'Prop: ${biz.ownerName}',
+                                  style: pw.TextStyle(
+                                    fontSize: 8.5 * scale,
+                                    color: PdfColors.grey700,
+                                  ),
+                                ),
+                              if (biz.address.isNotEmpty)
+                                pw.Text(
+                                  biz.address,
+                                  style: pw.TextStyle(
+                                    fontSize: 9 * scale,
+                                    color: PdfColors.grey700,
+                                  ),
+                                ),
+                              if (biz.phone.isNotEmpty)
+                                pw.Text(
+                                  'Ph: ${biz.phone}',
+                                  style: pw.TextStyle(
+                                    fontSize: 9 * scale,
+                                    color: PdfColors.grey700,
+                                  ),
+                                ),
+                              if (cfg.showGstin && biz.gstin.isNotEmpty)
+                                pw.Text(
+                                  'GSTIN: ${biz.gstin}',
+                                  style: pw.TextStyle(
+                                    fontSize: 9 * scale,
+                                    color: primary,
+                                    fontWeight: pw.FontWeight.bold,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    if (biz.address.isNotEmpty)
-                      pw.Text(
-                        biz.address,
-                        style: const pw.TextStyle(
-                          fontSize: 10,
-                          color: PdfColors.grey700,
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      if (isDoubleFrame) pw.SizedBox(height: 4),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: pw.BoxDecoration(
+                          color: tint,
+                          borderRadius: pw.BorderRadius.circular(4),
+                          border: pw.Border.all(color: accent, width: 0.7),
+                        ),
+                        child: pw.Text(
+                          heading,
+                          style: pw.TextStyle(
+                            color: primary,
+                            fontSize: 11 * scale,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                         ),
                       ),
-                    if (biz.phone.isNotEmpty)
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Ph: ${biz.phone}',
-                        style: const pw.TextStyle(
-                          fontSize: 10,
-                          color: PdfColors.grey700,
-                        ),
-                      ),
-                    if (cfg.showGstin && biz.gstin.isNotEmpty)
-                      pw.Text(
-                        'GSTIN: ${biz.gstin}',
+                        'Bill #: ${inv.billNo}',
                         style: pw.TextStyle(
-                          fontSize: 10,
-                          color: primary,
+                          fontSize: 10 * scale,
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    if (isDoubleFrame) pw.SizedBox(height: 6),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: pw.BoxDecoration(
-                        color: tint,
-                        borderRadius: pw.BorderRadius.circular(4),
-                        border: pw.Border.all(color: accent, width: 0.7),
-                      ),
-                      child: pw.Text(
-                        heading,
+                      pw.Text(
+                        dtStr,
                         style: pw.TextStyle(
-                          color: primary,
-                          fontSize: 12,
-                          fontWeight: pw.FontWeight.bold,
+                          fontSize: 8.5 * scale,
+                          color: PdfColors.grey700,
                         ),
                       ),
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text(
-                      'Bill #: ${inv.billNo}',
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.Text(
-                      dtStr,
-                      style: const pw.TextStyle(
-                        fontSize: 9.5,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
 
     final metaSection = layout == InvoiceLayoutStyle.a4Framed
         ? pw.Container(
-            margin: const pw.EdgeInsets.only(top: 10),
+            margin: const pw.EdgeInsets.only(top: 9),
             decoration: pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey400, width: 0.8),
               borderRadius: pw.BorderRadius.circular(4),
@@ -539,8 +690,8 @@ class InvoicePdfBuilder {
             ),
           )
         : pw.Container(
-            margin: const pw.EdgeInsets.only(top: 10),
-            padding: const pw.EdgeInsets.all(10),
+            margin: const pw.EdgeInsets.only(top: 9),
+            padding: EdgeInsets.all(isA5 ? 7 : 9),
             decoration: pw.BoxDecoration(
               color: isClassicBoxed ? PdfColors.white : tint,
               border: pw.Border.all(
@@ -558,7 +709,7 @@ class InvoicePdfBuilder {
                     pw.Text(
                       'BILL TO',
                       style: pw.TextStyle(
-                        fontSize: 8.5,
+                        fontSize: 8 * scale,
                         color: PdfColors.grey700,
                         fontWeight: pw.FontWeight.bold,
                       ),
@@ -567,7 +718,7 @@ class InvoicePdfBuilder {
                     pw.Text(
                       inv.partyName,
                       style: pw.TextStyle(
-                        fontSize: 12,
+                        fontSize: 11 * scale,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
@@ -578,12 +729,12 @@ class InvoicePdfBuilder {
                   children: [
                     pw.Text(
                       'Payment: ${inv.paymentModes.toUpperCase()}',
-                      style: const pw.TextStyle(fontSize: 10),
+                      style: pw.TextStyle(fontSize: 9 * scale),
                     ),
                     pw.Text(
                       'Status: ${inv.status.toUpperCase()}',
                       style: pw.TextStyle(
-                        fontSize: 10,
+                        fontSize: 9 * scale,
                         fontWeight: pw.FontWeight.bold,
                         color: primary,
                       ),
@@ -621,20 +772,23 @@ class InvoicePdfBuilder {
     return [
       headerWidget,
       metaSection,
-      pw.SizedBox(height: 12),
+      pw.SizedBox(height: 10),
       pw.TableHelper.fromTextArray(
         headers: headers,
         data: dataRows,
         headerStyle: pw.TextStyle(
           color: isClassicBoxed ? PdfColors.black : PdfColors.white,
           fontWeight: pw.FontWeight.bold,
-          fontSize: 9.5,
+          fontSize: 9 * scale,
         ),
         headerDecoration: pw.BoxDecoration(
           color: isClassicBoxed ? PdfColors.grey200 : primary,
         ),
-        cellStyle: const pw.TextStyle(fontSize: 9.5),
-        cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        cellStyle: pw.TextStyle(fontSize: 9 * scale),
+        cellPadding: pw.EdgeInsets.symmetric(
+          horizontal: isA5 ? 4 : 6,
+          vertical: isA5 ? 4 : 6,
+        ),
         border: pw.TableBorder.all(
           color: isClassicBoxed ? PdfColors.grey800 : PdfColors.grey300,
           width: isClassicBoxed ? 0.8 : 0.5,
@@ -645,42 +799,51 @@ class InvoicePdfBuilder {
           for (int c = 2; c < headers.length; c++) c: pw.Alignment.centerRight,
         },
       ),
-      pw.SizedBox(height: 14),
+      pw.SizedBox(height: 12),
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          // Left: UPI QR & Footer Note
+          // Left: Amount in Words, Bank Details, UPI QR & Footer Note
           pw.Expanded(
             flex: 5,
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
+                pw.Text(
+                  'In words: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
+                  style: pw.TextStyle(
+                    fontSize: 8.5 * scale,
+                    fontStyle: pw.FontStyle.italic,
+                    color: PdfColors.grey800,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
                 if (cfg.showUpiQr && upiData.isNotEmpty) ...[
                   pw.Row(
                     children: [
                       pw.BarcodeWidget(
                         barcode: pw.Barcode.qrCode(),
                         data: upiData,
-                        width: 68,
-                        height: 68,
+                        width: isA5 ? 52 : 64,
+                        height: isA5 ? 52 : 64,
                       ),
-                      pw.SizedBox(width: 10),
+                      pw.SizedBox(width: 8),
                       pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           pw.Text(
                             'Scan to Pay via UPI',
                             style: pw.TextStyle(
-                              fontSize: 10,
+                              fontSize: 9.5 * scale,
                               fontWeight: pw.FontWeight.bold,
                               color: primary,
                             ),
                           ),
                           pw.Text(
                             biz.upiId,
-                            style: const pw.TextStyle(
-                              fontSize: 9,
+                            style: pw.TextStyle(
+                              fontSize: 8.5 * scale,
                               color: PdfColors.grey700,
                             ),
                           ),
@@ -688,27 +851,53 @@ class InvoicePdfBuilder {
                       ),
                     ],
                   ),
-                  pw.SizedBox(height: 10),
+                  pw.SizedBox(height: 8),
+                ],
+                if (biz.hasBankDetails) ...[
+                  pw.Text(
+                    'Bank Details:',
+                    style: pw.TextStyle(
+                      fontSize: 8.5 * scale,
+                      fontWeight: pw.FontWeight.bold,
+                      color: primary,
+                    ),
+                  ),
+                  if (biz.bankHolder.isNotEmpty)
+                    pw.Text(
+                      'A/c Name: ${biz.bankHolder}',
+                      style: pw.TextStyle(fontSize: 8 * scale),
+                    ),
+                  if (biz.bankName.isNotEmpty)
+                    pw.Text(
+                      'Bank: ${biz.bankName}',
+                      style: pw.TextStyle(fontSize: 8 * scale),
+                    ),
+                  if (biz.bankAccountNo.isNotEmpty)
+                    pw.Text(
+                      'A/c No: ${biz.bankAccountNo}${biz.bankIfsc.isNotEmpty ? ' • IFSC: ${biz.bankIfsc}' : ''}',
+                      style: pw.TextStyle(fontSize: 8 * scale),
+                    ),
+                  pw.SizedBox(height: 8),
                 ],
                 pw.Text(
                   'Terms & Note:',
                   style: pw.TextStyle(
-                    fontSize: 9,
+                    fontSize: 8.5 * scale,
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColors.grey700,
                   ),
                 ),
                 pw.Text(
                   cfg.footerNote,
-                  style: const pw.TextStyle(
-                    fontSize: 9.5,
+                  style: pw.TextStyle(
+                    fontSize: 9 * scale,
                     color: PdfColors.grey800,
                   ),
                 ),
               ],
             ),
           ),
-          pw.SizedBox(width: 24),
+          pw.SizedBox(width: 18),
           // Right: Totals & Tax Summary
           pw.Expanded(
             flex: 4,
@@ -762,7 +951,7 @@ class InvoicePdfBuilder {
                                 ? PdfColors.black
                                 : PdfColors.white,
                             fontWeight: pw.FontWeight.bold,
-                            fontSize: 11,
+                            fontSize: 10.5 * scale,
                           ),
                         ),
                         pw.Text(
@@ -772,7 +961,7 @@ class InvoicePdfBuilder {
                                 ? PdfColors.black
                                 : PdfColors.white,
                             fontWeight: pw.FontWeight.bold,
-                            fontSize: 12,
+                            fontSize: 11.5 * scale,
                           ),
                         ),
                       ],
@@ -795,26 +984,26 @@ class InvoicePdfBuilder {
         ],
       ),
       if (cfg.showSignature) ...[
-        pw.SizedBox(height: 28),
+        pw.SizedBox(height: isA5 ? 18 : 26),
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.end,
           children: [
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
-                pw.Container(width: 150, height: 1, color: PdfColors.grey700),
+                pw.Container(width: 140, height: 1, color: PdfColors.grey700),
                 pw.SizedBox(height: 4),
                 pw.Text(
                   'For ${biz.name}',
                   style: pw.TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 9 * scale,
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
                 pw.Text(
-                  'Authorized Signatory',
-                  style: const pw.TextStyle(
-                    fontSize: 8.5,
+                  'Authorised Signatory',
+                  style: pw.TextStyle(
+                    fontSize: 8 * scale,
                     color: PdfColors.grey700,
                   ),
                 ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/models/models.dart';
@@ -99,69 +100,77 @@ class _DocTile extends ConsumerWidget {
         .format(DateTime.fromMillisecondsSinceEpoch(doc.createdAt));
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${doc.billNo} • ${doc.partyName}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${doc.items.length} items • $dt',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: KhataColors.mutedSlate,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$symbol${doc.grandTotal.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: KhataColors.brandIndigo,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'Print / Save PDF',
-              onPressed: () async {
-                final b = await ref.read(businessProvider.future);
-                final cfg = await ref.read(invoiceTemplateProvider.future);
-                await InvoicePdfBuilder.printOrSave(biz: b, inv: doc, cfg: cfg);
-              },
-              icon: const Icon(Icons.print_outlined),
-            ),
-            if (doc.docType == 'estimate' || doc.docType == 'challan')
-              FilledButton.tonalIcon(
-                onPressed: () async {
-                  await ref
-                      .read(khataDbProvider)
-                      .convertDocToInvoice(doc.id, markPaid: true);
-                  ref.invalidate(invoicesProvider);
-                  ref.invalidate(productsProvider);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${doc.billNo} converted to Invoice!'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => context.push('/invoice-detail', extra: doc),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${doc.billNo} • ${doc.partyName}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
                       ),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.receipt_long, size: 16),
-                label: Text(s.isHi ? 'बिल बनाएँ' : 'Convert to Bill'),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${doc.items.length} items • $dt',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: KhataColors.mutedSlate,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$symbol${doc.grandTotal.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: KhataColors.brandIndigo,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-          ],
+              IconButton(
+                tooltip: 'Print / Save PDF',
+                onPressed: () async {
+                  final b = await ref.read(businessProvider.future);
+                  final cfg = await ref.read(invoiceTemplateProvider.future);
+                  await InvoicePdfBuilder.printOrSave(
+                    biz: b,
+                    inv: doc,
+                    cfg: cfg,
+                  );
+                },
+                icon: const Icon(Icons.print_outlined),
+              ),
+              if (doc.docType == 'estimate' || doc.docType == 'challan')
+                FilledButton.tonalIcon(
+                  onPressed: () async {
+                    await ref
+                        .read(khataDbProvider)
+                        .convertDocToInvoice(doc.id, markPaid: true);
+                    ref.invalidate(invoicesProvider);
+                    ref.invalidate(productsProvider);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('${doc.billNo} converted to Invoice!'),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.receipt_long, size: 16),
+                  label: Text(s.isHi ? 'बिल बनाएँ' : 'Convert to Bill'),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -20,15 +20,20 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _ownerCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _addrCtrl = TextEditingController();
   final _gstCtrl = TextEditingController();
   final _upiCtrl = TextEditingController();
+  final _bankNameCtrl = TextEditingController();
+  final _bankAccCtrl = TextEditingController();
+  final _bankIfscCtrl = TextEditingController();
   TaxMode _taxMode = TaxMode.indiaGst;
   String _currencyCode = 'INR';
-  String? _loadedBizId;
+  String _logoPath = '';
+  String? _loadedSig;
 
   static const _currencies = [
     (code: 'INR', symbol: '₹', label: 'INR (₹) — India'),
@@ -41,12 +46,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    _ownerCtrl.dispose();
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _addrCtrl.dispose();
     _gstCtrl.dispose();
     _upiCtrl.dispose();
+    _bankNameCtrl.dispose();
+    _bankAccCtrl.dispose();
+    _bankIfscCtrl.dispose();
     super.dispose();
   }
 
@@ -63,23 +72,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (biz) {
-          if (_loadedBizId != biz.id) {
-            _loadedBizId = biz.id;
+          final sig =
+              '${biz.id}:${biz.name}:${biz.ownerName}:${biz.logoPath}:${biz.upiId}:${biz.gstin}:${biz.bankAccountNo}';
+          if (_loadedSig != sig) {
+            _loadedSig = sig;
+            _ownerCtrl.text = biz.ownerName;
             _nameCtrl.text = biz.name;
             _phoneCtrl.text = biz.phone;
             _emailCtrl.text = biz.email;
             _addrCtrl.text = biz.address;
             _gstCtrl.text = biz.gstin;
             _upiCtrl.text = biz.upiId;
+            _bankNameCtrl.text = biz.bankName;
+            _bankAccCtrl.text = biz.bankAccountNo;
+            _bankIfscCtrl.text = biz.bankIfsc;
+            _logoPath = biz.logoPath;
             _taxMode = biz.taxMode;
             _currencyCode = _currencies.any((c) => c.code == biz.currencyCode)
                 ? biz.currencyCode
                 : 'INR';
           }
 
+          final hasLogo = _logoPath.isNotEmpty && File(_logoPath).existsSync();
+
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Card(
+                child: ListTile(
+                  onTap: () => context.push('/profile'),
+                  leading: CircleAvatar(
+                    backgroundColor: const Color(0xFFECEEFA),
+                    backgroundImage: hasLogo
+                        ? FileImage(File(_logoPath))
+                        : null,
+                    child: hasLogo
+                        ? null
+                        : const Icon(Icons.storefront_rounded),
+                  ),
+                  title: Text(
+                    s.isHi
+                        ? 'प्रोफ़ाइल, लोगो व पेमेंट विवरण'
+                        : 'Profile, Logo & Payment Details',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    s.isHi
+                        ? 'ऑनर नेम, लोगो, GST, पता और बैंक/UPI यहीं से बदलें'
+                        : 'Owner name, logo, GSTIN, address, UPI & bank details',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ),
+              const SizedBox(height: 12),
               // Language Picker
               DropdownButtonFormField<String>(
                 value: currentLang,
@@ -161,6 +206,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 10),
               TextField(
+                controller: _ownerCtrl,
+                decoration: InputDecoration(
+                  labelText: s.isHi
+                      ? 'मालिक का नाम (Owner Name)'
+                      : 'Owner Name',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
                 controller: _nameCtrl,
                 decoration: const InputDecoration(labelText: 'Shop Name'),
               ),
@@ -218,6 +272,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _gstCtrl,
+                textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(labelText: 'GSTIN / VAT ID'),
               ),
               const SizedBox(height: 10),
@@ -226,6 +281,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 decoration: const InputDecoration(
                   labelText: 'UPI ID (for QR Pay)',
                 ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _bankNameCtrl,
+                decoration: const InputDecoration(labelText: 'Bank Name'),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _bankAccCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Bank Account No',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _bankIfscCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(labelText: 'IFSC'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -244,20 +328,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     (c) => c.code == _currencyCode,
                     orElse: () => _currencies.first,
                   );
+                  final owner = _ownerCtrl.text.trim();
                   await ref
                       .read(businessProvider.notifier)
                       .updateProfile(
                         biz.copyWith(
                           name: _nameCtrl.text.trim(),
+                          ownerName: owner,
                           phone: _phoneCtrl.text.trim(),
                           email: _emailCtrl.text.trim(),
                           address: _addrCtrl.text.trim(),
                           currencyCode: cur.code,
                           currencySymbol: cur.symbol,
                           gstin: gst,
-                          upiId: _upiCtrl.text.trim(),
                           taxMode: _taxMode,
+                          upiId: _upiCtrl.text.trim(),
+                          bankName: _bankNameCtrl.text.trim(),
+                          bankAccountNo: _bankAccCtrl.text.trim(),
+                          bankIfsc: _bankIfscCtrl.text.trim().toUpperCase(),
                           setupCompleted: true,
+                        ),
+                      );
+                  await ref
+                      .read(accountProfileProvider.notifier)
+                      .save(
+                        AccountProfile(
+                          name: owner.isEmpty ? 'Account' : owner,
+                          email: _emailCtrl.text.trim(),
+                          phone: _phoneCtrl.text.trim(),
                         ),
                       );
                   if (context.mounted) {

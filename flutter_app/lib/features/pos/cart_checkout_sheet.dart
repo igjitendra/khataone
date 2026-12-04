@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
@@ -1693,7 +1694,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     final upiUri = biz.upiId.isNotEmpty
         ? db.native.buildUpiQr(biz.upiId, biz.name, inv.grandTotal, inv.billNo)
         : '';
-    final wantPrint = await showDialog<bool>(
+    final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
@@ -1718,19 +1719,25 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx, 'done'),
             child: const Text('Done'),
           ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'view'),
+            child: const Text('View Bill'),
+          ),
           FilledButton.icon(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () => Navigator.pop(ctx, 'print'),
             icon: const Icon(Icons.print),
             label: const Text('Print / PDF'),
           ),
         ],
       ),
     );
-    if (wantPrint == true) {
+    if (action == 'print') {
       await _printPdfReceipt(biz, inv);
+    } else if (action == 'view' && mounted) {
+      await context.push('/invoice-detail', extra: inv);
     }
   }
 

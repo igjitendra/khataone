@@ -9,6 +9,7 @@ import 'package:khataone/core/models/models.dart';
 import 'package:khataone/core/printing/invoice_pdf_builder.dart';
 import 'package:khataone/core/state/app_providers.dart';
 import 'package:khataone/features/more/more_hub_screen.dart';
+import 'package:khataone/features/printkit/invoice_templates_screen.dart';
 
 void main() {
   test('Product wholesale tier pricing selects best matching tier', () {
@@ -121,16 +122,32 @@ void main() {
     },
   );
 
-  test('Manage hub preference models round-trip JSON cleanly', () {
+  test('Manage hub & BusinessProfile extra fields round-trip JSON cleanly', () {
+    const biz = BusinessProfile(
+      id: 'b1',
+      name: 'Sharma Mart',
+      ownerName: 'Rohan Sharma',
+      logoPath: '/data/logos/shop.png',
+      bankHolder: 'Sharma Enterprises',
+      bankName: 'HDFC Bank',
+      bankAccountNo: '501000123456',
+      bankIfsc: 'HDFC0001234',
+    );
+    final parsedExtra = BusinessProfile.parseExtraJson(biz.extraToJson());
+    expect(parsedExtra['ownerName'], 'Rohan Sharma');
+    expect(parsedExtra['logoPath'], '/data/logos/shop.png');
+    expect(parsedExtra['bankHolder'], 'Sharma Enterprises');
+    expect(parsedExtra['bankName'], 'HDFC Bank');
+    expect(parsedExtra['bankAccountNo'], '501000123456');
+    expect(parsedExtra['bankIfsc'], 'HDFC0001234');
+    expect(biz.hasBankDetails, isTrue);
+
     const acc = AccountProfile(
       name: 'Owner',
       email: 'shop@test.com',
       phone: '9999999999',
     );
     expect(AccountProfile.fromJson(acc.toJson()).email, 'shop@test.com');
-
-    const plan = PlanSettings(planId: 'pro', printLabelsAddon: true);
-    expect(PlanSettings.fromJson(plan.toJson()).displayName, 'Pro plan');
 
     const lock = AppLockPrefs(lockOnLaunch: true, requirePinDelete: true);
     expect(AppLockPrefs.fromJson(lock.toJson()).lockOnLaunch, isTrue);
@@ -161,41 +178,113 @@ void main() {
     expect(find.text('KhataOne'), findsOneWidget);
   });
 
-  testWidgets('Manage hub renders all grouped options from top to bottom', (
+  testWidgets(
+    'Manage hub renders all 30 free options with zero subscription UI',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _FakeBusinessNotifier()),
+            accountProfileProvider.overrideWith(() => _FakeAccountNotifier()),
+            recycleBinProvider.overrideWith(() => _FakeRecycleBinNotifier()),
+            productsProvider.overrideWith(() => _FakeProductsNotifier()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: MoreHubScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rohan'), findsOneWidget);
+      expect(find.text('Free plan'), findsNothing);
+      expect(find.text('Upgrade'), findsNothing);
+      expect(find.text('ADD-ON'), findsNothing);
+      expect(find.text('Shop settings'), findsOneWidget);
+      expect(find.text('Attendance & salary'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Day Book'), 300);
+      expect(find.text('Day Book'), findsOneWidget);
+      expect(find.text('Cash & bank'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Store Connect'), 300);
+      expect(find.text('Print labels'), findsOneWidget);
+      expect(find.text('Store Connect'), findsOneWidget);
+      expect(find.text('ADD-ON'), findsNothing);
+
+      await tester.scrollUntilVisible(find.text('About KhataOne'), 300);
+      expect(find.text('Help & support'), findsOneWidget);
+      expect(find.text('Rate KhataOne'), findsOneWidget);
+      expect(find.text('About KhataOne'), findsOneWidget);
+    },
+  );
+
+  test('amountToWords, formatAmountInWords, formatPaymentLabel & paper sizes build PDF', () async {
+    expect(amountToWords(60.0, 'INR'), 'Rupees Sixty Only');
+    expect(
+      amountToWords(1254.50, 'INR'),
+      'Rupees One Thousand Two Hundred Fifty Four and Fifty Paise Only',
+    );
+    expect(formatAmountInWords(60.0, currencyCode: 'INR'), 'Rupees Sixty Only');
+    expect(formatPaymentLabel('due'), 'Pay Later');
+    expect(formatPaymentLabel('upi'), 'QR Pay');
+
+    const biz = BusinessProfile(
+      id: 'b1',
+      name: 'Test Shop',
+      phone: '9876543210',
+      bankName: 'SBI',
+      bankAccountNo: '1234567890',
+      bankIfsc: 'SBIN0000123',
+    );
+    final inv = buildSamplePreviewInvoice(biz);
+
+    for (final size in ['a4', 'a5', '80mm', '58mm']) {
+      final cfg = InvoiceTemplateConfig(
+        paperSize: size,
+        layout: size == '58mm'
+            ? InvoiceLayoutStyle.thermal58mm
+            : (size == '80mm'
+                  ? InvoiceLayoutStyle.thermal80mm
+                  : InvoiceLayoutStyle.a4Modern),
+        customColorValue: 0xFF4953CF,
+      );
+      final decoded = InvoiceTemplateConfig.fromJson(cfg.toJson());
+      expect(decoded.paperSize, size);
+      expect(decoded.customColorValue, 0xFF4953CF);
+
+      final bytes = await InvoicePdfBuilder.buildPdf(
+        biz: biz,
+        inv: inv,
+        cfg: cfg,
+      );
+      expect(bytes.length, greaterThan(500));
+    }
+  });
+
+  testWidgets('Invoice preview studio renders paper sizes, looks & watermark', (
     tester,
   ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           businessProvider.overrideWith(() => _FakeBusinessNotifier()),
-          accountProfileProvider.overrideWith(() => _FakeAccountNotifier()),
-          planSettingsProvider.overrideWith(() => _FakePlanNotifier()),
-          recycleBinProvider.overrideWith(() => _FakeRecycleBinNotifier()),
-          productsProvider.overrideWith(() => _FakeProductsNotifier()),
+          invoiceTemplateProvider.overrideWith(
+            () => _FakeInvoiceTemplateNotifier(),
+          ),
         ],
-        child: const MaterialApp(home: Scaffold(body: MoreHubScreen())),
+        child: const MaterialApp(home: InvoiceTemplatesScreen()),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Account'), findsOneWidget);
-    expect(find.text('Free plan'), findsOneWidget);
-    expect(find.text('Shop settings'), findsOneWidget);
-    expect(find.text('Attendance & salary'), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Day Book'), 300);
-    expect(find.text('Day Book'), findsOneWidget);
-    expect(find.text('Cash & bank'), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Store Connect'), 300);
-    expect(find.text('Print labels'), findsOneWidget);
-    expect(find.text('Store Connect'), findsOneWidget);
-    expect(find.text('ADD-ON'), findsNWidgets(2));
-
-    await tester.scrollUntilVisible(find.text('About KhataOne'), 300);
-    expect(find.text('Help & support'), findsOneWidget);
-    expect(find.text('Rate KhataOne'), findsOneWidget);
-    expect(find.text('About KhataOne'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('KHATAONE'), findsOneWidget);
+    expect(find.text('Powered by KhataOne'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Paper size'), 250);
+    expect(find.text('Paper size'), findsOneWidget);
+    expect(find.text('A4'), findsOneWidget);
+    expect(find.text('A5'), findsOneWidget);
+    expect(find.text('80mm'), findsOneWidget);
+    expect(find.text('58mm'), findsOneWidget);
   });
 }
 
@@ -204,6 +293,7 @@ class _FakeBusinessNotifier extends BusinessNotifier {
   Future<BusinessProfile> build() async => const BusinessProfile(
     id: 'b1',
     name: 'Test Shop',
+    ownerName: 'Rohan',
     taxMode: TaxMode.indiaGst,
     setupCompleted: true,
   );
@@ -212,12 +302,12 @@ class _FakeBusinessNotifier extends BusinessNotifier {
 class _FakeAccountNotifier extends AccountProfileNotifier {
   @override
   Future<AccountProfile> build() async =>
-      const AccountProfile(name: 'Account', email: 'test@shop.com');
+      const AccountProfile(name: 'Rohan', email: 'test@shop.com');
 }
 
-class _FakePlanNotifier extends PlanSettingsNotifier {
+class _FakeInvoiceTemplateNotifier extends InvoiceTemplateNotifier {
   @override
-  Future<PlanSettings> build() async => const PlanSettings();
+  Future<InvoiceTemplateConfig> build() async => const InvoiceTemplateConfig();
 }
 
 class _FakeRecycleBinNotifier extends RecycleBinNotifier {

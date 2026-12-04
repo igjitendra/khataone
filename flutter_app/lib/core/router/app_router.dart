@@ -28,6 +28,7 @@ import '../../features/products/ready_list_screen.dart';
 import '../../features/products/set_prices_screen.dart';
 import '../../features/reports/tax_reports_screen.dart';
 import '../../features/sales/documents_screen.dart';
+import '../../features/sales/invoice_detail_screen.dart';
 import '../../features/sales/sales_screen.dart';
 import '../../features/settings/businesses_screen.dart';
 import '../../features/settings/hardware_screen.dart';
@@ -150,7 +151,19 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/invoice-templates',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (_, __) => const InvoiceTemplatesScreen(),
+      builder: (_, state) =>
+          InvoiceTemplatesScreen(previewInvoice: state.extra as InvoiceRecord?),
+    ),
+    GoRoute(
+      path: '/invoice-detail',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          InvoiceDetailScreen(invoice: state.extra as InvoiceRecord),
+    ),
+    GoRoute(
+      path: '/profile',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const ProfileEditorScreen(),
     ),
     GoRoute(
       path: '/settings',
@@ -198,11 +211,6 @@ final appRouter = GoRouter(
       path: '/staff-pins',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, __) => const StaffPinsScreen(),
-    ),
-    GoRoute(
-      path: '/subscription',
-      parentNavigatorKey: _rootNavigatorKey,
-      builder: (_, __) => const SubscriptionScreen(),
     ),
     GoRoute(
       path: '/staff',

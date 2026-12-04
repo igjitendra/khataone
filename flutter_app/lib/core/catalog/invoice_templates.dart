@@ -368,6 +368,8 @@ InvoiceLookTheme findInvoiceLook(String? id) {
 class InvoiceTemplateConfig {
   final InvoiceLayoutStyle layout;
   final String lookId;
+  final String paperSize; // 'a4' | 'a5' | '80mm' | '58mm'
+  final int? customColorValue;
   final bool showGstin;
   final bool showHsn;
   final bool showTaxBreakup;
@@ -378,6 +380,8 @@ class InvoiceTemplateConfig {
   const InvoiceTemplateConfig({
     this.layout = InvoiceLayoutStyle.a4Modern,
     this.lookId = 'modern',
+    this.paperSize = 'a4',
+    this.customColorValue,
     this.showGstin = true,
     this.showHsn = true,
     this.showTaxBreakup = true,
@@ -388,9 +392,45 @@ class InvoiceTemplateConfig {
 
   InvoiceLookTheme get look => findInvoiceLook(lookId);
 
+  bool get isThermalPaper =>
+      paperSize == '80mm' || paperSize == '58mm' || layout.isThermal;
+
+  Color get effectivePrimary =>
+      customColorValue != null ? Color(customColorValue!) : look.primary;
+
+  Color get effectiveAccent => customColorValue != null
+      ? Color.lerp(Color(customColorValue!), Colors.white, 0.22)!
+      : look.accent;
+
+  Color get effectiveTint => customColorValue != null
+      ? Color.lerp(Color(customColorValue!), Colors.white, 0.90)!
+      : look.tint;
+
+  String get effectiveColorHex {
+    final c = effectivePrimary;
+    final rgb = c.toARGB32() & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  String get paperDimensionsLabel {
+    if (paperSize == '58mm' || layout == InvoiceLayoutStyle.thermal58mm) {
+      return '58mm · Thermal Roll';
+    }
+    if (paperSize == '80mm' || layout == InvoiceLayoutStyle.thermal80mm) {
+      return '80mm · Thermal Roll';
+    }
+    if (paperSize == 'a5') {
+      return 'A5 · 148 × 210 mm';
+    }
+    return 'A4 · 210 × 297 mm';
+  }
+
   InvoiceTemplateConfig copyWith({
     InvoiceLayoutStyle? layout,
     String? lookId,
+    String? paperSize,
+    int? customColorValue,
+    bool clearCustomColor = false,
     bool? showGstin,
     bool? showHsn,
     bool? showTaxBreakup,
@@ -401,6 +441,10 @@ class InvoiceTemplateConfig {
     return InvoiceTemplateConfig(
       layout: layout ?? this.layout,
       lookId: lookId ?? this.lookId,
+      paperSize: paperSize ?? this.paperSize,
+      customColorValue: clearCustomColor
+          ? null
+          : (customColorValue ?? this.customColorValue),
       showGstin: showGstin ?? this.showGstin,
       showHsn: showHsn ?? this.showHsn,
       showTaxBreakup: showTaxBreakup ?? this.showTaxBreakup,
@@ -413,6 +457,8 @@ class InvoiceTemplateConfig {
   String toJson() => jsonEncode({
     'layout': layout.id,
     'lookId': lookId,
+    'paperSize': paperSize,
+    if (customColorValue != null) 'customColorValue': customColorValue,
     'showGstin': showGstin,
     'showHsn': showHsn,
     'showTaxBreakup': showTaxBreakup,
@@ -425,9 +471,17 @@ class InvoiceTemplateConfig {
     if (raw == null || raw.isEmpty) return const InvoiceTemplateConfig();
     try {
       final m = jsonDecode(raw) as Map<String, dynamic>;
+      final layout = InvoiceLayoutStyle.fromId(m['layout'] as String?);
+      final paper =
+          (m['paperSize'] as String?) ??
+          (layout == InvoiceLayoutStyle.thermal58mm
+              ? '58mm'
+              : (layout == InvoiceLayoutStyle.thermal80mm ? '80mm' : 'a4'));
       return InvoiceTemplateConfig(
-        layout: InvoiceLayoutStyle.fromId(m['layout'] as String?),
+        layout: layout,
         lookId: (m['lookId'] as String?) ?? 'modern',
+        paperSize: paper,
+        customColorValue: (m['customColorValue'] as num?)?.toInt(),
         showGstin: (m['showGstin'] as bool?) ?? true,
         showHsn: (m['showHsn'] as bool?) ?? true,
         showTaxBreakup: (m['showTaxBreakup'] as bool?) ?? true,
@@ -439,6 +493,85 @@ class InvoiceTemplateConfig {
       return const InvoiceTemplateConfig();
     }
   }
+}
+
+/// Converts a numeric amount into readable words (Indian Rupee system for INR).
+String formatAmountInWords(double amount, {String currencyCode = 'INR'}) {
+  final whole = amount.round().abs();
+  final unitLabel = switch (currencyCode.toUpperCase()) {
+    'AED' => 'Dirhams',
+    'SAR' => 'Riyals',
+    'USD' => 'Dollars',
+    'EUR' => 'Euros',
+    'GBP' => 'Pounds',
+    _ => 'Rupees',
+  };
+  if (whole == 0) return '$unitLabel Zero Only';
+
+  const ones = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+  ];
+
+  String twoDigits(int n) {
+    if (n < 20) return ones[n];
+    final t = tens[n ~/ 10];
+    final o = ones[n % 10];
+    return o.isEmpty ? t : '$t $o';
+  }
+
+  String threeDigits(int n) {
+    final h = n ~/ 100;
+    final rem = n % 100;
+    if (h == 0) return twoDigits(rem);
+    if (rem == 0) return '${ones[h]} Hundred';
+    return '${ones[h]} Hundred ${twoDigits(rem)}';
+  }
+
+  final parts = <String>[];
+  var n = whole;
+  final crore = n ~/ 10000000;
+  n %= 10000000;
+  final lakh = n ~/ 100000;
+  n %= 100000;
+  final thousand = n ~/ 1000;
+  n %= 1000;
+  if (crore > 0) parts.add('${twoDigits(crore)} Crore');
+  if (lakh > 0) parts.add('${twoDigits(lakh)} Lakh');
+  if (thousand > 0) parts.add('${twoDigits(thousand)} Thousand');
+  if (n > 0) parts.add(threeDigits(n));
+
+  return '$unitLabel ${parts.join(' ')} Only';
 }
 
 /// 8 Product / Packaging Label Styles inspired by Khazana `.fl.*` templates.

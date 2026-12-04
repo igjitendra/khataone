@@ -688,7 +688,7 @@ class HomeDashboardScreen extends ConsumerWidget {
             Card(
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => context.go('/sales'),
+                onTap: () => context.push('/invoice-detail', extra: inv),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

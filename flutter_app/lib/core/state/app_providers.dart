@@ -636,7 +636,6 @@ void invalidateAllBusinessData(WidgetRef ref) {
   ref.invalidate(bankTransactionsProvider);
   ref.invalidate(dayClosingsProvider);
   ref.invalidate(accountProfileProvider);
-  ref.invalidate(planSettingsProvider);
 }
 
 class AccountProfileNotifier extends AsyncNotifier<AccountProfile> {
@@ -657,26 +656,6 @@ class AccountProfileNotifier extends AsyncNotifier<AccountProfile> {
 final accountProfileProvider =
     AsyncNotifierProvider<AccountProfileNotifier, AccountProfile>(
       AccountProfileNotifier.new,
-    );
-
-class PlanSettingsNotifier extends AsyncNotifier<PlanSettings> {
-  @override
-  Future<PlanSettings> build() async {
-    final raw = await ref.read(khataDbProvider).getKv('plan_settings_json');
-    return PlanSettings.fromJson(raw);
-  }
-
-  Future<void> save(PlanSettings settings) async {
-    await ref
-        .read(khataDbProvider)
-        .setKv('plan_settings_json', settings.toJson());
-    state = AsyncData(settings);
-  }
-}
-
-final planSettingsProvider =
-    AsyncNotifierProvider<PlanSettingsNotifier, PlanSettings>(
-      PlanSettingsNotifier.new,
     );
 
 class StaffMembersNotifier extends AsyncNotifier<List<StaffMember>> {

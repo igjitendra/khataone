@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +10,9 @@ import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import 'account_subscription_screens.dart';
 
-/// Khazana-style `Manage` screen — full feature hub matching all 30 options,
-/// top Account card, Subscription card, 6 grouped feature cards, Crown & ADD-ON
-/// badges, and 100% offline-first working destinations (zero login, zero paywall).
+/// Khazana-style `Manage` screen — full feature hub with all 30 options,
+/// top Profile & Shop Logo hero card, 6 grouped feature cards,
+/// and 100% free offline-first destinations (no login, no subscriptions).
 class MoreHubScreen extends ConsumerWidget {
   const MoreHubScreen({super.key});
 
@@ -20,8 +22,6 @@ class MoreHubScreen extends ConsumerWidget {
     final biz = ref.watch(businessProvider).valueOrNull;
     final account =
         ref.watch(accountProfileProvider).valueOrNull ?? const AccountProfile();
-    final plan =
-        ref.watch(planSettingsProvider).valueOrNull ?? const PlanSettings();
     final recycleCount = ref.watch(recycleBinProvider).valueOrNull?.length ?? 0;
     final products = ref.watch(productsProvider).valueOrNull ?? [];
     final alertCount = products
@@ -44,39 +44,34 @@ class MoreHubScreen extends ConsumerWidget {
     };
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final shopName = biz?.name ?? s.appName;
-    final contactSubtitle = account.email.isNotEmpty
-        ? account.email
-        : (biz?.email.isNotEmpty == true
-              ? biz!.email
-              : (account.phone.isNotEmpty
-                    ? account.phone
-                    : (biz?.phone.isNotEmpty == true
-                          ? biz!.phone
-                          : s.offlineBadge)));
+    final ownerTitle = (biz?.ownerName.isNotEmpty == true)
+        ? biz!.ownerName
+        : (account.name.isNotEmpty ? account.name : 'Account');
+    final phone = (biz?.phone.isNotEmpty == true) ? biz!.phone : account.phone;
+    final email = (biz?.email.isNotEmpty == true) ? biz!.email : account.email;
+    final contactSubtitle = [
+      if (email.isNotEmpty) email,
+      if (phone.isNotEmpty) phone,
+    ].join(' • ');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 96),
       children: [
-        // 1. Top Account Card (Indigo Banner + Overlapping Avatar + Shop Pill)
+        // 1. Top Profile & Shop Logo Hero Card (tap to edit Owner, Logo, GST, Address & Payment details)
         _AccountHeroCard(
-          accountTitle: account.name.isEmpty ? 'Account' : account.name,
-          subtitle: contactSubtitle,
+          accountTitle: ownerTitle,
+          subtitle: contactSubtitle.isNotEmpty
+              ? contactSubtitle
+              : (s.isHi
+                    ? 'ऑनर नेम, लोगो, GST व पेमेंट जोड़ें'
+                    : 'Tap edit to add owner, logo, GST & payment details'),
           shopName: shopName,
+          gstin: biz?.gstin ?? '',
+          upiId: biz?.upiId ?? '',
+          logoPath: biz?.logoPath ?? '',
           isDark: isDark,
-          onEditTap: () => showAccountEditSheet(context, ref),
+          onEditTap: () => context.push('/profile'),
           onShopPillTap: () => context.push('/businesses'),
-        ),
-        const SizedBox(height: 12),
-
-        // 2. Plan / Subscription Card
-        _SubscriptionBannerCard(
-          planTitle: plan.displayName,
-          subtitle: s.isHi ? 'सदस्यता (सभी अनलॉक)' : 'Subscription',
-          buttonLabel: s.isHi
-              ? 'प्लान'
-              : (plan.planId == 'free' ? 'Upgrade' : 'Manage'),
-          isDark: isDark,
-          onTap: () => context.push('/subscription'),
         ),
         const SizedBox(height: 12),
 
@@ -92,13 +87,11 @@ class MoreHubScreen extends ConsumerWidget {
             _ManageRow(
               icon: Icons.business_outlined,
               title: s.isHi ? 'व्यापार / दुकानें' : 'Businesses',
-              showCrown: true,
               onTap: () => context.push('/businesses'),
             ),
             _ManageRow(
               icon: Icons.groups_outlined,
               title: s.isHi ? 'स्टाफ़ (Staff)' : 'Staff',
-              showCrown: true,
               onTap: () => context.push('/staff'),
             ),
             _ManageRow(
@@ -154,7 +147,6 @@ class MoreHubScreen extends ConsumerWidget {
             _ManageRow(
               icon: Icons.sync_rounded,
               title: s.isHi ? 'मल्टी-डिवाइस सिंक' : 'Multi-device sync',
-              showCrown: true,
               onTap: () => context.push('/sync'),
             ),
           ],
@@ -177,7 +169,6 @@ class MoreHubScreen extends ConsumerWidget {
             _ManageRow(
               icon: Icons.balance_outlined,
               title: s.isHi ? 'खाताबही (Books)' : 'Books',
-              showCrown: true,
               onTap: () => context.push('/books'),
             ),
             _ManageRow(
@@ -193,20 +184,24 @@ class MoreHubScreen extends ConsumerWidget {
             _ManageRow(
               icon: Icons.trending_up_rounded,
               title: s.isHi ? 'रिपोर्ट्स (Reports)' : 'Reports',
-              showCrown: true,
               onTap: () => context.push('/reports'),
             ),
           ],
         ),
         const SizedBox(height: 12),
 
-        // Group 4: Print Kit, Refer, Loyalty, Offers, Online Catalog, Print Labels, Store Connect
+        // Group 4: Print Kit, Invoice Templates, Refer, Loyalty, Offers, Online Catalog, Print Labels, Store Connect
         _ManageGroupCard(
           items: [
             _ManageRow(
               icon: Icons.note_alt_outlined,
               title: s.isHi ? 'शॉप प्रिंट किट' : 'Shop print kit',
               onTap: () => context.push('/printkit'),
+            ),
+            _ManageRow(
+              icon: Icons.palette_outlined,
+              title: s.isHi ? 'इनवॉइस टेम्पलेट्स' : 'Invoice templates',
+              onTap: () => context.push('/invoice-templates'),
             ),
             _ManageRow(
               icon: Icons.volunteer_activism_outlined,
@@ -216,31 +211,26 @@ class MoreHubScreen extends ConsumerWidget {
             _ManageRow(
               icon: Icons.card_giftcard_outlined,
               title: s.isHi ? 'लॉयल्टी पॉइंट्स' : 'Loyalty points',
-              showCrown: true,
               onTap: () => context.push('/offers?tab=loyalty'),
             ),
             _ManageRow(
               icon: Icons.local_offer_outlined,
               title: s.isHi ? 'ऑफ़र (Offers)' : 'Offers',
-              showCrown: true,
               onTap: () => context.push('/offers?tab=offers'),
             ),
             _ManageRow(
               icon: Icons.language_rounded,
               title: s.isHi ? 'ऑनलाइन कैटलॉग' : 'Online catalog',
-              showCrown: true,
               onTap: () => context.push('/online-catalog'),
             ),
             _ManageRow(
               icon: Icons.print_outlined,
               title: s.isHi ? 'प्रिंट लेबल्स' : 'Print labels',
-              showAddon: true,
               onTap: () => context.push('/print-labels'),
             ),
             _ManageRow(
               icon: Icons.electrical_services_outlined,
               title: s.isHi ? 'स्टोर कनेक्ट' : 'Store Connect',
-              showAddon: true,
               onTap: () => context.push('/store-connect'),
             ),
           ],
@@ -290,7 +280,7 @@ class MoreHubScreen extends ConsumerWidget {
         const SizedBox(height: 20),
         Center(
           child: Text(
-            '${s.appName} • v1.0.0 (100% Offline)',
+            '${s.appName} • v1.0.0 (100% Free & Offline)',
             style: TextStyle(
               fontSize: 12,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -401,6 +391,9 @@ class _AccountHeroCard extends StatelessWidget {
   final String accountTitle;
   final String subtitle;
   final String shopName;
+  final String gstin;
+  final String upiId;
+  final String logoPath;
   final bool isDark;
   final VoidCallback onEditTap;
   final VoidCallback onShopPillTap;
@@ -409,6 +402,9 @@ class _AccountHeroCard extends StatelessWidget {
     required this.accountTitle,
     required this.subtitle,
     required this.shopName,
+    required this.gstin,
+    required this.upiId,
+    required this.logoPath,
     required this.isDark,
     required this.onEditTap,
     required this.onShopPillTap,
@@ -418,253 +414,223 @@ class _AccountHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final surface = isDark ? KhataColors.darkCard : Colors.white;
     final border = isDark ? KhataColors.darkBorder : KhataColors.lightBorder;
+    final hasLogo = logoPath.isNotEmpty && File(logoPath).existsSync();
 
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border),
-      ),
-      child: Stack(
-        children: [
-          // Top Indigo Gradient Banner with Bokeh Circles
-          Container(
-            height: 62,
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF424EC9), Color(0xFF2E38A6)],
-              ),
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: 26,
-                  top: -16,
-                  child: Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.08),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -12,
-                  bottom: -24,
-                  child: Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.06),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Card Body below banner
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 70, 16, 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        accountTitle,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? KhataColors.navInactive
-                              : KhataColors.mutedSlate,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      InkWell(
-                        onTap: onShopPillTap,
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: KhataColors.softIndigo(isDark),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.storefront_rounded,
-                                size: 14,
-                                color: isDark
-                                    ? KhataColors.navIndigoLight
-                                    : KhataColors.brandIndigo,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  shopName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? KhataColors.navIndigoLight
-                                        : KhataColors.brandIndigo,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Material(
-                  color: isDark ? KhataColors.darkSurface : KhataColors.lightBg,
-                  shape: CircleBorder(side: BorderSide(color: border)),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onEditTap,
-                    child: const SizedBox(
-                      width: 38,
-                      height: 38,
-                      child: Icon(Icons.edit_outlined, size: 18),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Overlapping Avatar Circle
-          Positioned(
-            left: 16,
-            top: 26,
-            child: Container(
-              width: 56,
-              height: 56,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(color: surface, shape: BoxShape.circle),
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: KhataColors.brandIndigo,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SubscriptionBannerCard extends StatelessWidget {
-  final String planTitle;
-  final String subtitle;
-  final String buttonLabel;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _SubscriptionBannerCard({
-    required this.planTitle,
-    required this.subtitle,
-    required this.buttonLabel,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
+    return Material(
+      color: surface,
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
+        onTap: onEditTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
+          ),
+          child: Stack(
             children: [
+              // Top Indigo Gradient Banner with Bokeh Circles
               Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF332A17)
-                      : const Color(0xFFFFF5DA),
-                  borderRadius: BorderRadius.circular(11),
+                height: 62,
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF424EC9), Color(0xFF2E38A6)],
+                  ),
                 ),
-                child: const Center(child: _CrownIcon(size: 19)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
                   children: [
-                    Text(
-                      planTitle,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                    Positioned(
+                      right: 26,
+                      top: -16,
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.08),
+                        ),
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark
-                            ? KhataColors.navInactive
-                            : KhataColors.mutedSlate,
+                    Positioned(
+                      right: -12,
+                      bottom: -24,
+                      child: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.06),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
+
+              // Card Body below banner
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 70, 16, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            accountTitle,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: isDark
+                                  ? KhataColors.navInactive
+                                  : KhataColors.mutedSlate,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              InkWell(
+                                onTap: onShopPillTap,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: KhataColors.softIndigo(isDark),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.storefront_rounded,
+                                        size: 14,
+                                        color: isDark
+                                            ? KhataColors.navIndigoLight
+                                            : KhataColors.brandIndigo,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        shopName,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? KhataColors.navIndigoLight
+                                              : KhataColors.brandIndigo,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (gstin.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: KhataColors.softEmerald(isDark),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    'GST: $gstin',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: KhataColors.emerald,
+                                    ),
+                                  ),
+                                ),
+                              if (upiId.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: KhataColors.softIndigo(isDark),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    'UPI: $upiId',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? KhataColors.navIndigoLight
+                                          : KhataColors.brandIndigo,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: isDark
+                          ? KhataColors.darkSurface
+                          : KhataColors.lightBg,
+                      shape: CircleBorder(side: BorderSide(color: border)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: onEditTap,
+                        child: const SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: Icon(Icons.edit_outlined, size: 18),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                decoration: BoxDecoration(
-                  color: KhataColors.accentCoral,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  buttonLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
+              ),
+
+              // Overlapping Avatar / Shop Logo Circle
+              Positioned(
+                left: 16,
+                top: 26,
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: const BoxDecoration(
+                      color: KhataColors.brandIndigo,
+                      shape: BoxShape.circle,
+                    ),
+                    child: hasLogo
+                        ? Image.file(File(logoPath), fit: BoxFit.cover)
+                        : const Icon(
+                            Icons.person_outline_rounded,
+                            color: Colors.white,
+                            size: 26,
+                          ),
                   ),
                 ),
               ),
@@ -681,8 +647,6 @@ class _ManageRow {
   final Color iconColor;
   final String title;
   final String? trailingText;
-  final bool showCrown;
-  final bool showAddon;
   final VoidCallback onTap;
 
   const _ManageRow({
@@ -690,8 +654,6 @@ class _ManageRow {
     this.iconColor = KhataColors.brandIndigo,
     required this.title,
     this.trailingText,
-    this.showCrown = false,
-    this.showAddon = false,
     required this.onTap,
   });
 }
@@ -755,14 +717,6 @@ class _ManageGroupCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (items[i].showCrown) ...[
-                    const SizedBox(width: 6),
-                    _CrownBadge(isDark: isDark),
-                  ],
-                  if (items[i].showAddon) ...[
-                    const SizedBox(width: 6),
-                    _AddonBadge(isDark: isDark),
-                  ],
                   const SizedBox(width: 4),
                   Icon(
                     Icons.chevron_right,
@@ -773,93 +727,6 @@ class _ManageGroupCard extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CrownBadge extends StatelessWidget {
-  final bool isDark;
-  const _CrownBadge({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF332A17) : const Color(0xFFFFF3DC),
-        shape: BoxShape.circle,
-      ),
-      child: const Center(child: _CrownIcon(size: 12)),
-    );
-  }
-}
-
-class _CrownIcon extends StatelessWidget {
-  final double size;
-  const _CrownIcon({required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(size: Size(size, size * 0.8), painter: _CrownPainter());
-  }
-}
-
-class _CrownPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFE59E28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-
-    final path = Path()
-      ..moveTo(size.width * 0.08, size.height * 0.85)
-      ..lineTo(size.width * 0.05, size.height * 0.25)
-      ..lineTo(size.width * 0.32, size.height * 0.55)
-      ..lineTo(size.width * 0.50, size.height * 0.12)
-      ..lineTo(size.width * 0.68, size.height * 0.55)
-      ..lineTo(size.width * 0.95, size.height * 0.25)
-      ..lineTo(size.width * 0.92, size.height * 0.85)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _AddonBadge extends StatelessWidget {
-  final bool isDark;
-  const _AddonBadge({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = isDark ? KhataColors.navIndigoLight : KhataColors.brandIndigo;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: KhataColors.softIndigo(isDark),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.auto_awesome, size: 10.5, color: fg),
-          const SizedBox(width: 3),
-          Text(
-            'ADD-ON',
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.3,
-              color: fg,
-            ),
-          ),
         ],
       ),
     );

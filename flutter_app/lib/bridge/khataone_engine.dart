@@ -555,6 +555,41 @@ class KhataOfflineDb {
     });
   }
 
+  Future<BusinessProfile> _hydrateBusiness(
+    sqf.Database database,
+    Map<String, Object?> r,
+  ) async {
+    final id = r['id'] as String;
+    final kvRows = await database.query(
+      'kv_settings',
+      where: 'key = ?',
+      whereArgs: ['biz_extra_$id'],
+    );
+    final extra = BusinessProfile.parseExtraJson(
+      kvRows.isNotEmpty ? kvRows.first['value'] as String : null,
+    );
+    return BusinessProfile(
+      id: id,
+      name: r['name'] as String,
+      ownerName: extra['ownerName'] ?? '',
+      phone: r['phone'] as String,
+      email: r['email'] as String,
+      address: r['address'] as String,
+      stateCode: r['state_code'] as String,
+      gstin: r['gstin'] as String,
+      taxMode: taxModeFromString(r['tax_mode'] as String),
+      currencyCode: r['currency_code'] as String,
+      currencySymbol: r['currency_symbol'] as String,
+      upiId: r['upi_id'] as String,
+      logoPath: extra['logoPath'] ?? '',
+      bankHolder: extra['bankHolder'] ?? '',
+      bankName: extra['bankName'] ?? '',
+      bankAccountNo: extra['bankAccountNo'] ?? '',
+      bankIfsc: extra['bankIfsc'] ?? '',
+      setupCompleted: (r['setup_completed'] as int) == 1,
+    );
+  }
+
   Future<BusinessProfile> getActiveBusiness() async {
     final database = await db;
     final kv = await database.query(
@@ -573,21 +608,7 @@ class KhataOfflineDb {
       await _ensureDefaultWorkspace(database);
       rows = await database.query('businesses', limit: 1);
     }
-    final r = rows.first;
-    return BusinessProfile(
-      id: r['id'] as String,
-      name: r['name'] as String,
-      phone: r['phone'] as String,
-      email: r['email'] as String,
-      address: r['address'] as String,
-      stateCode: r['state_code'] as String,
-      gstin: r['gstin'] as String,
-      taxMode: taxModeFromString(r['tax_mode'] as String),
-      currencyCode: r['currency_code'] as String,
-      currencySymbol: r['currency_symbol'] as String,
-      upiId: r['upi_id'] as String,
-      setupCompleted: (r['setup_completed'] as int) == 1,
-    );
+    return _hydrateBusiness(database, rows.first);
   }
 
   Future<void> updateBusiness(BusinessProfile b) async {
@@ -610,6 +631,33 @@ class KhataOfflineDb {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await setKv('biz_extra_${b.id}', b.extraToJson());
+    await logActivity(
+      businessId: b.id,
+      category: 'settings',
+      title: 'Updated shop profile (${b.name})',
+      detail: b.gstin.isNotEmpty ? 'GSTIN: ${b.gstin}' : b.phone,
+    );
+  }
+
+  Future<String> saveBusinessLogoFile(
+    String businessId,
+    String sourceFilePath,
+  ) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final logoDir = Directory(p.join(dir.path, 'khataone_logos'));
+    if (!await logoDir.exists()) {
+      await logoDir.create(recursive: true);
+    }
+    final ext = p.extension(sourceFilePath).isEmpty
+        ? '.png'
+        : p.extension(sourceFilePath);
+    final destPath = p.join(
+      logoDir.path,
+      'logo_${businessId}_${DateTime.now().millisecondsSinceEpoch}$ext',
+    );
+    await File(sourceFilePath).copy(destPath);
+    return destPath;
   }
 
   Future<List<ProductItem>> loadProducts(String businessId) async {
@@ -837,6 +885,7 @@ class KhataOfflineDb {
       final items = rawItems
           .map(
             (e) => InvoiceLineRecord(
+              productId: (e['productId'] ?? '') as String,
               name: e['name'] as String,
               hsnCode: (e['hsnCode'] ?? '') as String,
               unit: e['unit'] as String,
@@ -1027,6 +1076,7 @@ class KhataOfflineDb {
       items: itemsList
           .map(
             (e) => InvoiceLineRecord(
+              productId: (e['productId'] ?? '') as String,
               name: e['name'] as String,
               hsnCode: e['hsnCode'] as String,
               unit: e['unit'] as String,
@@ -1175,24 +1225,7 @@ class KhataOfflineDb {
       'businesses',
       orderBy: 'name COLLATE NOCASE ASC',
     );
-    return rows
-        .map(
-          (r) => BusinessProfile(
-            id: r['id'] as String,
-            name: r['name'] as String,
-            phone: r['phone'] as String,
-            email: r['email'] as String,
-            address: r['address'] as String,
-            stateCode: r['state_code'] as String,
-            gstin: r['gstin'] as String,
-            taxMode: taxModeFromString(r['tax_mode'] as String),
-            currencyCode: r['currency_code'] as String,
-            currencySymbol: r['currency_symbol'] as String,
-            upiId: r['upi_id'] as String,
-            setupCompleted: (r['setup_completed'] as int) == 1,
-          ),
-        )
-        .toList();
+    return [for (final r in rows) await _hydrateBusiness(database, r)];
   }
 
   Future<BusinessProfile> createBusiness({
@@ -2024,6 +2057,394 @@ class KhataOfflineDb {
       businessId: bizId,
       category: 'sales',
       title: 'Moved ${row['bill_no']} to Recycle bin',
+    );
+  }
+
+  /// Loads per-invoice timeline history (always includes initial "Added" event).
+  Future<List<InvoiceHistoryEvent>> loadInvoiceHistory(
+    InvoiceRecord inv,
+  ) async {
+    final raw = await getKv('inv_history_${inv.id}');
+    final events = <InvoiceHistoryEvent>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        events.addAll(
+          decoded.map(
+            (e) => InvoiceHistoryEvent.fromJson(e as Map<String, dynamic>),
+          ),
+        );
+      } catch (_) {}
+    }
+    if (!events.any((e) => e.id == 'added_${inv.id}')) {
+      events.insert(
+        0,
+        InvoiceHistoryEvent(
+          id: 'added_${inv.id}',
+          title: 'Added',
+          actor: 'Owner',
+          kind: 'added',
+          amount: inv.grandTotal,
+          timestamp: inv.createdAt,
+        ),
+      );
+    }
+    events.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return events;
+  }
+
+  /// Appends a timeline event to an invoice's persisted history.
+  Future<void> appendInvoiceHistory(
+    InvoiceRecord inv, {
+    required String title,
+    required String kind,
+    required double amount,
+    String actor = 'Owner',
+    String note = '',
+  }) async {
+    final existing = await loadInvoiceHistory(inv);
+    final updated = [
+      InvoiceHistoryEvent(
+        id: _uuid.v4(),
+        title: title,
+        actor: actor,
+        kind: kind,
+        amount: amount,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+        note: note,
+      ),
+      ...existing,
+    ];
+    await setKv(
+      'inv_history_${inv.id}',
+      jsonEncode(updated.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// Cancels an active invoice/bill, restoring stock & reversing any credit due.
+  Future<void> cancelInvoice(InvoiceRecord inv) async {
+    if (inv.status == 'cancelled') return;
+    final database = await db;
+    await database.transaction((txn) async {
+      await txn.update(
+        'invoices',
+        {'status': 'cancelled', 'due_amount': 0.0},
+        where: 'id = ?',
+        whereArgs: [inv.id],
+      );
+      if (inv.docType == 'invoice' || inv.docType == 'challan') {
+        for (final it in inv.items) {
+          if (it.productId.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?',
+              [it.qty, it.productId],
+            );
+          }
+        }
+      }
+      if (inv.docType == 'invoice' &&
+          inv.partyId != null &&
+          inv.dueAmount > 0) {
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = MAX(0, balance - ?) WHERE id = ?',
+          [inv.dueAmount, inv.partyId],
+        );
+      }
+    });
+    await appendInvoiceHistory(
+      inv,
+      title: 'Cancelled invoice',
+      kind: 'cancelled',
+      amount: inv.grandTotal,
+    );
+    await logActivity(
+      businessId: inv.businessId,
+      category: 'sales',
+      title: 'Cancelled ${inv.billNo}',
+    );
+  }
+
+  /// Creates a duplicate copy of an existing bill with the next sequential bill number.
+  Future<InvoiceRecord> duplicateInvoice(
+    InvoiceRecord src,
+    BusinessProfile biz,
+  ) async {
+    final database = await db;
+    final newId = _uuid.v4();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final countRes = await database.rawQuery(
+      'SELECT COUNT(*) as c FROM invoices WHERE business_id = ? AND doc_type = ?',
+      [biz.id, src.docType],
+    );
+    final seq = ((countRes.first['c'] as int?) ?? 0) + 1;
+    final prefix = switch (src.docType) {
+      'estimate' => 'EST',
+      'challan' => 'DC',
+      'return' => 'RET',
+      _ => 'INV',
+    };
+    final newBillNo = '$prefix-${seq.toString().padLeft(4, '0')}';
+    final status = src.dueAmount <= 0.01
+        ? 'paid'
+        : (src.paidAmount > 0 ? 'partial' : 'unpaid');
+    final itemsJson = jsonEncode(src.items.map((e) => e.toJson()).toList());
+
+    await database.transaction((txn) async {
+      await txn.insert('invoices', {
+        'id': newId,
+        'business_id': biz.id,
+        'doc_type': src.docType,
+        'bill_no': newBillNo,
+        'party_id': src.partyId,
+        'party_name': src.partyName,
+        'subtotal': src.subtotal,
+        'discount_total': src.discountTotal,
+        'tax_total': src.taxTotal,
+        'round_off': src.roundOff,
+        'grand_total': src.grandTotal,
+        'paid_amount': src.paidAmount,
+        'due_amount': src.dueAmount,
+        'status': status,
+        'payment_modes': src.paymentModes,
+        'items_json': itemsJson,
+        'created_at': now,
+      });
+
+      if (src.docType == 'invoice' || src.docType == 'challan') {
+        for (final it in src.items) {
+          if (it.productId.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+              [it.qty, it.productId],
+            );
+          }
+        }
+      }
+      if (src.docType == 'invoice' &&
+          src.partyId != null &&
+          src.dueAmount > 0) {
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = balance + ? WHERE id = ?',
+          [src.dueAmount, src.partyId],
+        );
+      }
+    });
+
+    final dup = InvoiceRecord(
+      id: newId,
+      businessId: biz.id,
+      docType: src.docType,
+      billNo: newBillNo,
+      partyId: src.partyId,
+      partyName: src.partyName,
+      subtotal: src.subtotal,
+      discountTotal: src.discountTotal,
+      taxTotal: src.taxTotal,
+      roundOff: src.roundOff,
+      grandTotal: src.grandTotal,
+      paidAmount: src.paidAmount,
+      dueAmount: src.dueAmount,
+      status: status,
+      paymentModes: src.paymentModes,
+      createdAt: now,
+      items: src.items,
+    );
+    await appendInvoiceHistory(
+      dup,
+      title: 'Added',
+      kind: 'added',
+      amount: dup.grandTotal,
+      note: 'Duplicated from ${src.billNo}',
+    );
+    await logActivity(
+      businessId: biz.id,
+      category: 'sales',
+      title: 'Duplicated ${src.billNo} as $newBillNo',
+    );
+    return dup;
+  }
+
+  /// Issues a Credit Note or Debit Note against an existing invoice.
+  Future<InvoiceRecord> issueInvoiceNote({
+    required BusinessProfile biz,
+    required InvoiceRecord sourceInv,
+    required bool isCreditNote,
+    required double amount,
+    required String reason,
+  }) async {
+    final database = await db;
+    final id = _uuid.v4();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final docType = isCreditNote ? 'return' : 'debit_note';
+    final countRes = await database.rawQuery(
+      'SELECT COUNT(*) as c FROM invoices WHERE business_id = ? AND doc_type = ?',
+      [biz.id, docType],
+    );
+    final seq = ((countRes.first['c'] as int?) ?? 0) + 1;
+    final billNo = isCreditNote
+        ? 'CN-${seq.toString().padLeft(4, '0')}'
+        : 'DN-${seq.toString().padLeft(4, '0')}';
+    final noteLabel =
+        '${isCreditNote ? 'Credit Note' : 'Debit Note'} (${sourceInv.billNo})${reason.isNotEmpty ? ': $reason' : ''}';
+    final line = InvoiceLineRecord(
+      name: noteLabel,
+      unit: 'note',
+      qty: 1,
+      unitPrice: amount,
+      lineTotal: amount,
+    );
+
+    await database.transaction((txn) async {
+      await txn.insert('invoices', {
+        'id': id,
+        'business_id': biz.id,
+        'doc_type': docType,
+        'bill_no': billNo,
+        'party_id': sourceInv.partyId,
+        'party_name': sourceInv.partyName,
+        'subtotal': amount,
+        'discount_total': 0.0,
+        'tax_total': 0.0,
+        'round_off': 0.0,
+        'grand_total': amount,
+        'paid_amount': isCreditNote ? amount : 0.0,
+        'due_amount': isCreditNote ? 0.0 : amount,
+        'status': isCreditNote ? 'paid' : 'unpaid',
+        'payment_modes': sourceInv.paymentModes,
+        'items_json': jsonEncode([line.toJson()]),
+        'created_at': now,
+      });
+
+      if (sourceInv.partyId != null) {
+        final delta = isCreditNote ? -amount : amount;
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = MAX(0, balance + ?) WHERE id = ?',
+          [delta, sourceInv.partyId],
+        );
+      }
+    });
+
+    await appendInvoiceHistory(
+      sourceInv,
+      title: isCreditNote ? 'Credit note ($billNo)' : 'Debit note ($billNo)',
+      kind: isCreditNote ? 'credit' : 'debit',
+      amount: amount,
+      note: reason,
+    );
+    await logActivity(
+      businessId: biz.id,
+      category: 'sales',
+      title:
+          'Issued ${isCreditNote ? 'Credit Note' : 'Debit Note'} $billNo for ${sourceInv.billNo}',
+      detail: '${biz.currencySymbol}${amount.toStringAsFixed(2)}',
+    );
+    return InvoiceRecord(
+      id: id,
+      businessId: biz.id,
+      docType: docType,
+      billNo: billNo,
+      partyId: sourceInv.partyId,
+      partyName: sourceInv.partyName,
+      subtotal: amount,
+      discountTotal: 0,
+      taxTotal: 0,
+      roundOff: 0,
+      grandTotal: amount,
+      paidAmount: isCreditNote ? amount : 0,
+      dueAmount: isCreditNote ? 0 : amount,
+      status: isCreditNote ? 'paid' : 'unpaid',
+      paymentModes: sourceInv.paymentModes,
+      createdAt: now,
+      items: [line],
+    );
+  }
+
+  /// Updates an existing invoice's customer, items, discount, and payment mode cleanly.
+  Future<void> correctInvoice({
+    required InvoiceRecord original,
+    required List<InvoiceLineRecord> updatedItems,
+    required String? partyId,
+    required String partyName,
+    required String paymentModes,
+    required double discountTotal,
+    required bool markPaid,
+  }) async {
+    final database = await db;
+    final sub = updatedItems.fold(0.0, (s, l) => s + l.lineTotal);
+    final tax = updatedItems.fold(0.0, (s, l) => s + l.cgst + l.sgst + l.igst);
+    final grand = max(0.0, sub - discountTotal);
+    final paid = markPaid ? grand : 0.0;
+    final due = max(0.0, ((grand - paid) * 100).round() / 100);
+    final status = due <= 0.01 ? 'paid' : 'unpaid';
+
+    await database.transaction((txn) async {
+      // Restore old stock if invoice/challan
+      if (original.docType == 'invoice' || original.docType == 'challan') {
+        for (final it in original.items) {
+          if (it.productId.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?',
+              [it.qty, it.productId],
+            );
+          }
+        }
+        for (final it in updatedItems) {
+          if (it.productId.isNotEmpty) {
+            await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+              [it.qty, it.productId],
+            );
+          }
+        }
+      }
+      // Adjust party balance diff
+      if (original.docType == 'invoice' &&
+          original.partyId != null &&
+          original.dueAmount > 0) {
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = MAX(0, balance - ?) WHERE id = ?',
+          [original.dueAmount, original.partyId],
+        );
+      }
+      if (original.docType == 'invoice' && partyId != null && due > 0) {
+        await txn.rawUpdate(
+          'UPDATE parties SET balance = balance + ? WHERE id = ?',
+          [due, partyId],
+        );
+      }
+
+      await txn.update(
+        'invoices',
+        {
+          'party_id': partyId,
+          'party_name': partyName,
+          'subtotal': sub,
+          'discount_total': discountTotal,
+          'tax_total': tax,
+          'grand_total': grand,
+          'paid_amount': paid,
+          'due_amount': due,
+          'status': status,
+          'payment_modes': paymentModes,
+          'items_json': jsonEncode(
+            updatedItems.map((e) => e.toJson()).toList(),
+          ),
+        },
+        where: 'id = ?',
+        whereArgs: [original.id],
+      );
+    });
+
+    await appendInvoiceHistory(
+      original,
+      title: 'Corrected invoice',
+      kind: 'corrected',
+      amount: grand,
+    );
+    await logActivity(
+      businessId: original.businessId,
+      category: 'sales',
+      title: 'Corrected ${original.billNo}',
     );
   }
 

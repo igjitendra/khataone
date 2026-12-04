@@ -31,6 +31,7 @@ String taxModeToString(TaxMode m) {
 class BusinessProfile {
   final String id;
   final String name;
+  final String ownerName;
   final String phone;
   final String email;
   final String address;
@@ -40,11 +41,17 @@ class BusinessProfile {
   final String currencyCode;
   final String currencySymbol;
   final String upiId;
+  final String logoPath;
+  final String bankHolder;
+  final String bankName;
+  final String bankAccountNo;
+  final String bankIfsc;
   final bool setupCompleted;
 
   const BusinessProfile({
     required this.id,
     required this.name,
+    this.ownerName = '',
     this.phone = '',
     this.email = '',
     this.address = '',
@@ -54,11 +61,46 @@ class BusinessProfile {
     this.currencyCode = 'INR',
     this.currencySymbol = '₹',
     this.upiId = '',
+    this.logoPath = '',
+    this.bankHolder = '',
+    this.bankName = '',
+    this.bankAccountNo = '',
+    this.bankIfsc = '',
     this.setupCompleted = false,
   });
 
+  bool get hasBankDetails =>
+      bankName.trim().isNotEmpty || bankAccountNo.trim().isNotEmpty;
+
+  String extraToJson() => jsonEncode({
+    'ownerName': ownerName,
+    'logoPath': logoPath,
+    'bankHolder': bankHolder,
+    'bankName': bankName,
+    'bankAccountNo': bankAccountNo,
+    'bankIfsc': bankIfsc,
+  });
+
+  static Map<String, String> parseExtraJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        'ownerName': (m['ownerName'] as String?) ?? '',
+        'logoPath': (m['logoPath'] as String?) ?? '',
+        'bankHolder': (m['bankHolder'] as String?) ?? '',
+        'bankName': (m['bankName'] as String?) ?? '',
+        'bankAccountNo': (m['bankAccountNo'] as String?) ?? '',
+        'bankIfsc': (m['bankIfsc'] as String?) ?? '',
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   BusinessProfile copyWith({
     String? name,
+    String? ownerName,
     String? phone,
     String? email,
     String? address,
@@ -68,11 +110,17 @@ class BusinessProfile {
     String? currencyCode,
     String? currencySymbol,
     String? upiId,
+    String? logoPath,
+    String? bankHolder,
+    String? bankName,
+    String? bankAccountNo,
+    String? bankIfsc,
     bool? setupCompleted,
   }) {
     return BusinessProfile(
       id: id,
       name: name ?? this.name,
+      ownerName: ownerName ?? this.ownerName,
       phone: phone ?? this.phone,
       email: email ?? this.email,
       address: address ?? this.address,
@@ -82,6 +130,11 @@ class BusinessProfile {
       currencyCode: currencyCode ?? this.currencyCode,
       currencySymbol: currencySymbol ?? this.currencySymbol,
       upiId: upiId ?? this.upiId,
+      logoPath: logoPath ?? this.logoPath,
+      bankHolder: bankHolder ?? this.bankHolder,
+      bankName: bankName ?? this.bankName,
+      bankAccountNo: bankAccountNo ?? this.bankAccountNo,
+      bankIfsc: bankIfsc ?? this.bankIfsc,
       setupCompleted: setupCompleted ?? this.setupCompleted,
     );
   }
@@ -314,6 +367,7 @@ class PartyAccount {
 }
 
 class InvoiceLineRecord {
+  final String productId;
   final String name;
   final String hsnCode;
   final String unit;
@@ -327,6 +381,7 @@ class InvoiceLineRecord {
   final double lineTotal;
 
   const InvoiceLineRecord({
+    this.productId = '',
     required this.name,
     this.hsnCode = '',
     required this.unit,
@@ -339,6 +394,163 @@ class InvoiceLineRecord {
     this.igst = 0,
     required this.lineTotal,
   });
+
+  Map<String, dynamic> toJson() => {
+    'productId': productId,
+    'name': name,
+    'hsnCode': hsnCode,
+    'unit': unit,
+    'qty': qty,
+    'unitPrice': unitPrice,
+    'discountAmount': discountAmount,
+    'taxRate': taxRate,
+    'cgst': cgst,
+    'sgst': sgst,
+    'igst': igst,
+    'lineTotal': lineTotal,
+  };
+}
+
+class InvoiceHistoryEvent {
+  final String id;
+  final String title;
+  final String actor;
+  final String
+  kind; // 'added' | 'corrected' | 'credit' | 'debit' | 'cancelled' | 'returned'
+  final double amount;
+  final int timestamp;
+  final String note;
+
+  const InvoiceHistoryEvent({
+    required this.id,
+    required this.title,
+    required this.actor,
+    required this.kind,
+    required this.amount,
+    required this.timestamp,
+    this.note = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'actor': actor,
+    'kind': kind,
+    'amount': amount,
+    'timestamp': timestamp,
+    'note': note,
+  };
+
+  factory InvoiceHistoryEvent.fromJson(Map<String, dynamic> j) {
+    return InvoiceHistoryEvent(
+      id: (j['id'] as String?) ?? '',
+      title: (j['title'] as String?) ?? 'Updated',
+      actor: (j['actor'] as String?) ?? 'Owner',
+      kind: (j['kind'] as String?) ?? 'added',
+      amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
+      timestamp: (j['timestamp'] as num?)?.toInt() ?? 0,
+      note: (j['note'] as String?) ?? '',
+    );
+  }
+}
+
+/// Formats internal payment mode code into user-facing receipt label.
+String formatPaymentLabel(String rawMode) {
+  final lower = rawMode.trim().toLowerCase();
+  if (lower == 'due' || lower == 'credit' || lower == 'pay later') {
+    return 'Pay Later';
+  }
+  if (lower == 'upi' || lower == 'qr' || lower == 'qr pay') return 'QR Pay';
+  if (lower == 'bank' || lower == 'transfer') return 'Transfer';
+  if (lower == 'card') return 'Card';
+  if (lower == 'cash') return 'Cash';
+  if (lower.isEmpty) return 'Cash';
+  return rawMode[0].toUpperCase() + rawMode.substring(1);
+}
+
+/// Converts numeric invoice total to Indian-style currency words (e.g. Rupees Sixty Only).
+String amountToWords(double amount, String currencyCode) {
+  final unitWord = currencyCode.toUpperCase() == 'INR'
+      ? 'Rupees'
+      : currencyCode.toUpperCase();
+  final subWord = currencyCode.toUpperCase() == 'INR' ? 'Paise' : 'Cents';
+  final rounded = ((amount.abs() * 100).round());
+  final whole = rounded ~/ 100;
+  final frac = rounded % 100;
+
+  if (whole == 0 && frac == 0) return '$unitWord Zero Only';
+
+  const ones = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+  ];
+
+  String twoDigits(int n) {
+    if (n < 20) return ones[n];
+    final t = tens[n ~/ 10];
+    final o = ones[n % 10];
+    return o.isEmpty ? t : '$t $o';
+  }
+
+  String threeDigits(int n) {
+    if (n < 100) return twoDigits(n);
+    final h = '${ones[n ~/ 100]} Hundred';
+    final rem = n % 100;
+    return rem == 0 ? h : '$h ${twoDigits(rem)}';
+  }
+
+  String convertInt(int n) {
+    if (n == 0) return 'Zero';
+    final parts = <String>[];
+    final crore = n ~/ 10000000;
+    var rem = n % 10000000;
+    final lakh = rem ~/ 100000;
+    rem = rem % 100000;
+    final thousand = rem ~/ 1000;
+    rem = rem % 1000;
+    if (crore > 0) parts.add('${convertInt(crore)} Crore');
+    if (lakh > 0) parts.add('${twoDigits(lakh)} Lakh');
+    if (thousand > 0) parts.add('${twoDigits(thousand)} Thousand');
+    if (rem > 0) parts.add(threeDigits(rem));
+    return parts.join(' ');
+  }
+
+  final buf = StringBuffer('$unitWord ${convertInt(whole)}');
+  if (frac > 0) {
+    buf.write(' and ${twoDigits(frac)} $subWord');
+  }
+  buf.write(' Only');
+  return buf.toString();
 }
 
 class InvoiceRecord {
@@ -552,63 +764,6 @@ class AccountProfile {
       );
     } catch (_) {
       return const AccountProfile();
-    }
-  }
-}
-
-class PlanSettings {
-  final String planId; // 'free' | 'silver' | 'pro' | 'enterprise'
-  final bool printLabelsAddon;
-  final bool storeConnectAddon;
-
-  const PlanSettings({
-    this.planId = 'free',
-    this.printLabelsAddon = true,
-    this.storeConnectAddon = true,
-  });
-
-  String get displayName {
-    switch (planId) {
-      case 'silver':
-        return 'Silver plan';
-      case 'pro':
-        return 'Pro plan';
-      case 'enterprise':
-        return 'Enterprise plan';
-      default:
-        return 'Free plan';
-    }
-  }
-
-  PlanSettings copyWith({
-    String? planId,
-    bool? printLabelsAddon,
-    bool? storeConnectAddon,
-  }) {
-    return PlanSettings(
-      planId: planId ?? this.planId,
-      printLabelsAddon: printLabelsAddon ?? this.printLabelsAddon,
-      storeConnectAddon: storeConnectAddon ?? this.storeConnectAddon,
-    );
-  }
-
-  String toJson() => jsonEncode({
-    'planId': planId,
-    'printLabelsAddon': printLabelsAddon,
-    'storeConnectAddon': storeConnectAddon,
-  });
-
-  factory PlanSettings.fromJson(String? raw) {
-    if (raw == null || raw.isEmpty) return const PlanSettings();
-    try {
-      final m = jsonDecode(raw) as Map<String, dynamic>;
-      return PlanSettings(
-        planId: (m['planId'] as String?) ?? 'free',
-        printLabelsAddon: (m['printLabelsAddon'] as bool?) ?? true,
-        storeConnectAddon: (m['storeConnectAddon'] as bool?) ?? true,
-      );
-    } catch (_) {
-      return const PlanSettings();
     }
   }
 }

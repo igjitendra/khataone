@@ -1,15 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/models/models.dart';
-import '../../core/printing/invoice_pdf_builder.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -129,7 +123,7 @@ class SalesScreen extends ConsumerWidget {
                         return Card(
                           child: ListTile(
                             onTap: () =>
-                                _showInvoiceDetail(context, ref, symbol, inv),
+                                context.push('/invoice-detail', extra: inv),
                             title: Row(
                               children: [
                                 Text(
@@ -160,13 +154,16 @@ class SalesScreen extends ConsumerWidget {
                               ],
                             ),
                             subtitle: Text(
-                              '${inv.partyName} • $dateStr • ${inv.paymentModes.toUpperCase()}',
+                              '${inv.partyName} • $dateStr • ${formatPaymentLabel(inv.paymentModes)}',
                             ),
                             trailing: Text(
                               '$symbol${inv.grandTotal.toStringAsFixed(2)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
+                                decoration: inv.status == 'cancelled'
+                                    ? TextDecoration.lineThrough
+                                    : null,
                               ),
                             ),
                           ),
@@ -177,203 +174,6 @@ class SalesScreen extends ConsumerWidget {
           ],
         );
       },
-    );
-  }
-
-  void _showInvoiceDetail(
-    BuildContext context,
-    WidgetRef ref,
-    String symbol,
-    InvoiceRecord inv,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${inv.billNo} — ${inv.partyName}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const Divider(),
-            for (final item in inv.items)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${item.name} (${item.qty} ${item.unit} x $symbol${item.unitPrice})',
-                      ),
-                    ),
-                    Text(
-                      '$symbol${item.lineTotal.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Tax'),
-                Text('$symbol${inv.taxTotal.toStringAsFixed(2)}'),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Grand Total',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-                Text(
-                  '$symbol${inv.grandTotal.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      final b = await ref.read(businessProvider.future);
-                      final cfg = await ref.read(
-                        invoiceTemplateProvider.future,
-                      );
-                      await InvoicePdfBuilder.printOrSave(
-                        biz: b,
-                        inv: inv,
-                        cfg: cfg,
-                      );
-                    },
-                    icon: const Icon(Icons.print_outlined, size: 18),
-                    label: const Text('Print / PDF'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () async {
-                      final b = await ref.read(businessProvider.future);
-                      final cfg = await ref.read(
-                        invoiceTemplateProvider.future,
-                      );
-                      final bytes = await InvoicePdfBuilder.buildPdf(
-                        biz: b,
-                        inv: inv,
-                        cfg: cfg,
-                      );
-                      final dir = await getTemporaryDirectory();
-                      final file = File(p.join(dir.path, '${inv.billNo}.pdf'));
-                      await file.writeAsBytes(bytes);
-                      await Share.shareXFiles([
-                        XFile(file.path),
-                      ], text: '${inv.billNo} - ${b.name}');
-                    },
-                    icon: const Icon(Icons.share_outlined, size: 18),
-                    label: const Text('Share PDF'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  tooltip: 'Choose Invoice Template',
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    context.push('/invoice-templates');
-                  },
-                  icon: const Icon(Icons.palette_outlined),
-                ),
-              ],
-            ),
-            if (inv.docType == 'invoice') ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final biz = await ref.read(businessProvider.future);
-                        final prods =
-                            ref.read(productsProvider).valueOrNull ?? [];
-                        final returnLines = <CartLine>[];
-                        for (final it in inv.items) {
-                          final match = prods
-                              .where((p) => p.name == it.name)
-                              .toList();
-                          if (match.isNotEmpty) {
-                            returnLines.add(
-                              CartLine(product: match.first, qty: it.qty),
-                            );
-                          }
-                        }
-                        if (returnLines.isEmpty) return;
-                        await ref
-                            .read(khataDbProvider)
-                            .saveInvoice(
-                              biz: biz,
-                              docType: 'return',
-                              lines: returnLines,
-                              totals: CartTotals(
-                                lineTaxes: [
-                                  for (final it in inv.items)
-                                    ComputedLineTax(
-                                      taxableValue: it.lineTotal,
-                                      cgst: it.cgst,
-                                      sgst: it.sgst,
-                                      igst: it.igst,
-                                      cess: 0,
-                                      totalTax: it.cgst + it.sgst + it.igst,
-                                      lineTotal: it.lineTotal,
-                                    ),
-                                ],
-                                subtotal: inv.subtotal,
-                                discountTotal: inv.discountTotal,
-                                cgstTotal: 0,
-                                sgstTotal: 0,
-                                igstTotal: 0,
-                                taxTotal: inv.taxTotal,
-                                roundOff: inv.roundOff,
-                                grandTotal: inv.grandTotal,
-                              ),
-                              partyId: inv.partyId,
-                              partyName: inv.partyName,
-                              paidAmount: inv.grandTotal,
-                              paymentModes: 'cash',
-                            );
-                        ref.invalidate(invoicesProvider);
-                        ref.invalidate(productsProvider);
-                        if (ctx.mounted) {
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Return recorded for ${inv.billNo} & stock restored.',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.assignment_return_outlined),
-                      label: const Text('Return & Restock'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
