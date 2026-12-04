@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
@@ -59,6 +58,8 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
       ),
       builder: (ctx) {
         String q = '';
+        final symbol =
+            ref.read(businessProvider).valueOrNull?.currencySymbol ?? '₹';
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             final filtered = customers
@@ -71,8 +72,8 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                 .toList();
             return DraggableScrollableSheet(
               expand: false,
-              initialChildSize: 0.65,
-              maxChildSize: 0.9,
+              initialChildSize: 0.72,
+              maxChildSize: 0.92,
               builder: (_, scrollCtrl) => Column(
                 children: [
                   const SizedBox(height: 10),
@@ -85,41 +86,31 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                    padding: const EdgeInsets.fromLTRB(18, 12, 12, 8),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             isHi ? 'ग्राहक चुनें' : 'Select customer',
                             style: const TextStyle(
-                              fontSize: 18,
+                              fontSize: 19,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                        TextButton.icon(
-                          onPressed: () async {
-                            final created = await ctx.push<PartyAccount?>(
-                              '/party-form?kind=customer',
-                            );
-                            if (created != null && ctx.mounted) {
-                              Navigator.pop(ctx, created);
-                            }
-                          },
-                          icon: const Icon(Icons.person_add_alt_1, size: 17),
-                          label: Text(
-                            isHi ? 'नया ग्राहक' : 'New customer',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                        if (ref.read(cartProvider).selectedCustomer != null)
+                          TextButton(
+                            onPressed: () {
+                              ref
+                                  .read(cartProvider.notifier)
+                                  .selectCustomer(null);
+                              Navigator.pop(ctx);
+                            },
+                            child: Text(isHi ? 'हटाएँ' : 'Walk-in'),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            ref
-                                .read(cartProvider.notifier)
-                                .selectCustomer(null);
-                            Navigator.pop(ctx);
-                          },
-                          child: Text(isHi ? 'हटाएँ' : 'Walk-in'),
+                        IconButton.filledTonal(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close, size: 18),
                         ),
                       ],
                     ),
@@ -132,55 +123,66 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                       decoration: InputDecoration(
                         hintText: isHi
                             ? 'नाम या मोबाइल से खोजें'
-                            : 'Search customer name or phone',
+                            : 'Search name or phone',
                         prefixIcon: const Icon(Icons.search, size: 20),
                         isDense: true,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: KhataColors.softIndigo(isDark),
+                          foregroundColor: KhataColors.brandIndigo,
+                          side: BorderSide(
+                            color: KhataColors.brandIndigo.withOpacity(0.25),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () async {
+                          final created = await _showQuickAddCustomerDialog(
+                            context,
+                            isHi,
+                          );
+                          if (created != null && ctx.mounted) {
+                            Navigator.pop(ctx, created);
+                          }
+                        },
+                        icon: const Icon(Icons.person_add_outlined, size: 18),
+                        label: Text(
+                          isHi ? '+ नया ग्राहक जोड़ें' : '+ New customer',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                   Expanded(
                     child: filtered.isEmpty
                         ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  isHi
-                                      ? 'कोई ग्राहक नहीं मिला'
-                                      : 'No customers yet',
-                                  style: const TextStyle(
-                                    color: KhataColors.mutedSlate,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: KhataColors.brandIndigo,
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  onPressed: () async {
-                                    final created = await ctx
-                                        .push<PartyAccount?>(
-                                          '/party-form?kind=customer',
-                                        );
-                                    if (created != null && ctx.mounted) {
-                                      Navigator.pop(ctx, created);
-                                    }
-                                  },
-                                  icon: const Icon(Icons.person_add_alt_1),
-                                  label: Text(
-                                    isHi ? 'नया ग्राहक जोड़ें' : 'Add customer',
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              isHi
+                                  ? 'कोई ग्राहक नहीं मिला'
+                                  : 'No customers found',
+                              style: const TextStyle(
+                                color: KhataColors.mutedSlate,
+                              ),
                             ),
                           )
                         : ListView.separated(
                             controller: scrollCtrl,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
                             itemCount: filtered.length,
                             separatorBuilder: (_, __) =>
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 8),
                             itemBuilder: (_, idx) {
                               final c = filtered[idx];
                               return ListTile(
@@ -191,7 +193,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                                     ? KhataColors.darkCard
                                     : KhataColors.lightBg,
                                 leading: CircleAvatar(
-                                  backgroundColor: KhataColors.softIndigo(
+                                  backgroundColor: KhataColors.softEmerald(
                                     isDark,
                                   ),
                                   child: Text(
@@ -200,7 +202,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                                         : 'C',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w800,
-                                      color: KhataColors.brandIndigo,
+                                      color: KhataColors.emerald,
                                     ),
                                   ),
                                 ),
@@ -213,6 +215,32 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                                 subtitle: Text(
                                   c.phone.isEmpty ? 'Customer' : c.phone,
                                 ),
+                                trailing: c.balance.abs() > 0.01
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: c.balance > 0
+                                              ? KhataColors.softCoral(isDark)
+                                              : KhataColors.softEmerald(isDark),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '$symbol${c.balance.abs().toStringAsFixed(0)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: c.balance > 0
+                                                ? KhataColors.danger
+                                                : KhataColors.emerald,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
                                 onTap: () => Navigator.pop(ctx, c),
                               );
                             },
@@ -353,6 +381,332 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     return false;
   }
 
+  Future<PartyAccount?> _showQuickAddCustomerDialog(
+    BuildContext context,
+    bool isHi,
+  ) async {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isHi ? 'नया ग्राहक' : 'New customer'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: isHi ? 'ग्राहक का नाम *' : 'Customer name *',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: isHi ? 'मोबाइल नंबर' : 'Phone number',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(isHi ? 'रद्द करें' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (nameCtrl.text.trim().isEmpty) return;
+              Navigator.pop(ctx, true);
+            },
+            child: Text(isHi ? 'सेव करें' : 'Save customer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+
+    final biz = await ref.read(businessProvider.future);
+    final draft = PartyAccount(
+      id: '',
+      businessId: biz.id,
+      kind: 'customer',
+      name: nameCtrl.text.trim(),
+      phone: phoneCtrl.text.trim(),
+    );
+    final savedId = await ref.read(khataDbProvider).saveParty(draft);
+    ref.invalidate(partiesProvider);
+    return PartyAccount(
+      id: savedId,
+      businessId: biz.id,
+      kind: 'customer',
+      name: draft.name,
+      phone: draft.phone,
+    );
+  }
+
+  Future<void> _showHeldBillsSheet(String symbol, bool isHi) async {
+    final heldList = ref.read(heldCartsProvider);
+    if (heldList.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView.separated(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          itemCount: heldList.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, idx) {
+            final h = heldList[idx];
+            return Card(
+              child: ListTile(
+                title: Text(
+                  '${h.cart.lines.length} items • $symbol${h.totalAmount.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text(h.cart.selectedCustomer?.name ?? 'Walk-in'),
+                trailing: IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: KhataColors.danger,
+                  ),
+                  onPressed: () {
+                    ref.read(heldCartsProvider.notifier).removeHeld(h.id);
+                    Navigator.pop(ctx);
+                  },
+                ),
+                onTap: () {
+                  ref.read(cartProvider.notifier).restoreCart(h.cart);
+                  ref.read(heldCartsProvider.notifier).removeHeld(h.id);
+                  Navigator.pop(ctx);
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAdditionalChargeSheet(String symbol, bool isHi) async {
+    final presets = [
+      (
+        label: isHi ? 'डिलीवरी चार्ज' : 'Delivery charges',
+        icon: Icons.local_shipping_outlined,
+      ),
+      (
+        label: isHi ? 'पैकिंग चार्ज' : 'Packing charges',
+        icon: Icons.inventory_2_outlined,
+      ),
+      (label: isHi ? 'इंस्टॉलेशन' : 'Installation', icon: Icons.build_outlined),
+      (label: isHi ? 'अन्य चार्ज' : 'Other charges', icon: Icons.add),
+    ];
+    String selectedPreset = presets.first.label;
+    final nameCtrl = TextEditingController(text: selectedPreset);
+    final amountCtrl = TextEditingController();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final parsedAmt = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withOpacity(0.35),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isHi ? 'अतिरिक्त शुल्क (Charge)' : 'Additional charge',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 3.1,
+                  children: [
+                    for (final pr in presets)
+                      Material(
+                        color: selectedPreset == pr.label
+                            ? KhataColors.softIndigo(isDark)
+                            : (isDark ? KhataColors.darkCard : Colors.white),
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          onTap: () {
+                            setModalState(() {
+                              selectedPreset = pr.label;
+                              nameCtrl.text = pr.label;
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: selectedPreset == pr.label
+                                    ? KhataColors.brandIndigo
+                                    : (isDark
+                                          ? KhataColors.darkBorder
+                                          : KhataColors.lightBorder),
+                                width: selectedPreset == pr.label ? 1.6 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: selectedPreset == pr.label
+                                      ? KhataColors.brandIndigo
+                                      : KhataColors.softIndigo(isDark),
+                                  child: Icon(
+                                    pr.icon,
+                                    size: 15,
+                                    color: selectedPreset == pr.label
+                                        ? Colors.white
+                                        : KhataColors.brandIndigo,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    pr.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: selectedPreset == pr.label
+                                          ? KhataColors.brandIndigo
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  isHi ? 'बिल पर नाम' : 'Name on the bill',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    hintText: isHi
+                        ? 'जैसे Delivery charges'
+                        : 'Delivery charges',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isHi ? 'राशि (Amount)' : 'Amount',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: amountCtrl,
+                  autofocus: true,
+                  onChanged: (_) => setModalState(() {}),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    prefixText: '$symbol ',
+                    hintText: '0',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KhataColors.brandIndigo,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: parsedAmt <= 0
+                        ? null
+                        : () {
+                            ref
+                                .read(cartProvider.notifier)
+                                .addExtraCharge(nameCtrl.text, parsedAmt);
+                            Navigator.pop(ctx);
+                          },
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: Text(
+                      isHi ? 'चार्ज जोड़ें' : 'Add charge',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showBillDiscountDialog(
     CartTotals totals,
     String symbol,
@@ -403,6 +757,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     final activeOffers = (ref.watch(offersProvider).valueOrNull ?? [])
         .where((o) => o.isActive)
         .toList();
+    final heldBills = ref.watch(heldCartsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final quickQ = _quickAddCtrl.text.trim().toLowerCase();
@@ -421,7 +776,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
 
     return Column(
       children: [
-        // Header: < Cart [count] + Estimate pill + Red Trash button (Screenshot 9)
+        // Header: < Cart [count] + Held badge + Estimate/Challan + Red Trash button
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 10, 14, 8),
           child: Row(
@@ -457,6 +812,18 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   ),
                 ),
               ),
+              if (heldBills.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.pause_circle_outline, size: 15),
+                  label: Text(
+                    'Held (${heldBills.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  onPressed: () => _showHeldBillsSheet(symbol, s.isHi),
+                ),
+              ],
               const Spacer(),
               Material(
                 color: cart.docType == 'estimate'
@@ -529,7 +896,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           ),
         ),
 
-        // Segmented Pill: Retail (Invoice) | Challan (plus IGST when applicable)
+        // Segmented Pill: Retail | Invoice (matching Screenshot 6) + Challan/IGST options
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
@@ -550,30 +917,47 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                     children: [
                       Expanded(
                         child: _CartSegPill(
-                          label: s.isHi ? 'रिटेल बिल' : 'Retail',
-                          active: cart.docType == 'invoice',
+                          label: s.isHi ? 'रिटेल' : 'Retail',
+                          active:
+                              cart.docType == 'invoice' &&
+                              cart.billMode == 'retail',
                           onTap: () => ref
                               .read(cartProvider.notifier)
-                              .setDocType('invoice'),
+                              .setBillMode('retail'),
                         ),
                       ),
                       Expanded(
                         child: _CartSegPill(
-                          label: s.isHi ? 'चालान' : 'Challan',
-                          active: cart.docType == 'challan',
+                          label: s.isHi ? 'इनवॉइस (GST)' : 'Invoice',
+                          active:
+                              cart.docType == 'invoice' &&
+                              cart.billMode == 'invoice',
                           onTap: () => ref
                               .read(cartProvider.notifier)
-                              .setDocType('challan'),
+                              .setBillMode('invoice'),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              FilterChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(
+                  s.isHi ? 'चालान' : 'Challan',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                selected: cart.docType == 'challan',
+                onSelected: (v) => ref
+                    .read(cartProvider.notifier)
+                    .setDocType(v ? 'challan' : 'invoice'),
+              ),
               if (biz?.taxMode == TaxMode.indiaGst) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
                 FilterChip(
-                  label: const Text('IGST', style: TextStyle(fontSize: 12)),
+                  visualDensity: VisualDensity.compact,
+                  label: const Text('IGST', style: TextStyle(fontSize: 11.5)),
                   selected: cart.isInterstate,
                   onSelected: (v) =>
                       ref.read(cartProvider.notifier).setInterstate(v),
@@ -779,6 +1163,43 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                               s.subtotal,
                               '$symbol${totals.subtotal.toStringAsFixed(2)}',
                             ),
+                            for (final ch in cart.extraCharges)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        ch.label,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: KhataColors.mutedSlate,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '+$symbol${ch.amount.toStringAsFixed(2)}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    InkWell(
+                                      onTap: () => ref
+                                          .read(cartProvider.notifier)
+                                          .removeExtraCharge(ch.id),
+                                      child: const Icon(
+                                        Icons.close,
+                                        size: 16,
+                                        color: KhataColors.danger,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             if (totals.discountTotal > 0)
                               _SummaryRow(
                                 s.discount,
@@ -807,6 +1228,33 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                             const SizedBox(height: 10),
                             Row(
                               children: [
+                                Expanded(
+                                  child: FilledButton.tonalIcon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: KhataColors.softIndigo(
+                                        isDark,
+                                      ),
+                                      foregroundColor: KhataColors.brandIndigo,
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    onPressed: () => _showAdditionalChargeSheet(
+                                      symbol,
+                                      s.isHi,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.add_box_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      s.isHi ? 'चार्ज जोड़ें' : 'Add charge',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: FilledButton.tonalIcon(
                                     style: FilledButton.styleFrom(
@@ -973,18 +1421,23 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                         ('card', s.card, Icons.credit_card_outlined),
                         ('upi', 'QR Pay', Icons.qr_code_2_rounded),
                         (
-                          'due',
-                          s.isHi ? 'उधार (Pay Later)' : 'Pay Later',
-                          Icons.schedule,
+                          'transfer',
+                          s.isHi ? 'बैंक' : 'Transfer',
+                          Icons.account_balance_outlined,
                         ),
+                        ('due', s.isHi ? 'उधार' : 'Pay Later', Icons.schedule),
                       ])
                         Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
                             showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                            ),
                             avatar: Icon(
                               m.$3,
-                              size: 16,
+                              size: 15,
                               color: _paymentMode == m.$1
                                   ? Colors.white
                                   : KhataColors.brandIndigo,
@@ -992,6 +1445,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                             label: Text(
                               m.$2,
                               style: TextStyle(
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: _paymentMode == m.$1
                                     ? Colors.white
@@ -1036,9 +1490,23 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                         ),
                         onPressed: _saving
                             ? null
-                            : () => _completeCheckout(printReceipt: true),
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        label: Text(s.isHi ? 'प्रिंट' : 'Print'),
+                            : () {
+                                ref
+                                    .read(heldCartsProvider.notifier)
+                                    .parkCart(cart, totals.grandTotal);
+                                ref.read(cartProvider.notifier).clear();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      s.isHi
+                                          ? 'बिल होल्ड पर सेव हो गया!'
+                                          : 'Bill put on Hold!',
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: const Icon(Icons.pause_circle_outline, size: 18),
+                        label: Text(s.isHi ? 'होल्ड' : 'Hold'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1149,6 +1617,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         biz: biz,
         docType: latestCart.docType,
         lines: latestCart.lines,
+        extraCharges: latestCart.extraCharges,
         totals: totals,
         partyId: latestCart.selectedCustomer?.id,
         partyName: latestCart.selectedCustomer?.name ?? 'Walk-in Customer',
@@ -1161,8 +1630,6 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
       ref.invalidate(partiesProvider);
 
       if (!mounted) return;
-      if (!widget.isEmbedded) Navigator.pop(context);
-
       if (printReceipt) {
         final cfg = await db.getPrinterConfig();
         if (cfg.ip.isNotEmpty) {
@@ -1177,6 +1644,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                 ),
               );
             }
+            if (mounted && !widget.isEmbedded) Navigator.pop(context);
             return;
           }
         }
@@ -1184,6 +1652,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
       } else {
         await _showSuccessDialog(biz, inv);
       }
+      if (mounted && !widget.isEmbedded) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1224,7 +1693,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     final upiUri = biz.upiId.isNotEmpty
         ? db.native.buildUpiQr(biz.upiId, biz.name, inv.grandTotal, inv.billNo)
         : '';
-    await showDialog<void>(
+    final wantPrint = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
@@ -1249,20 +1718,20 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Done'),
           ),
           FilledButton.icon(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _printPdfReceipt(biz, inv);
-            },
+            onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.print),
-            label: const Text('Print Receipt'),
+            label: const Text('Print / PDF'),
           ),
         ],
       ),
     );
+    if (wantPrint == true) {
+      await _printPdfReceipt(biz, inv);
+    }
   }
 
   Future<void> _printPdfReceipt(BusinessProfile biz, InvoiceRecord inv) async {

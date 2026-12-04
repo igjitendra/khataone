@@ -249,9 +249,22 @@ class ComputedLineTax {
   });
 }
 
+class AdditionalCharge {
+  final String id;
+  final String label;
+  final double amount;
+
+  const AdditionalCharge({
+    required this.id,
+    required this.label,
+    required this.amount,
+  });
+}
+
 class CartTotals {
   final List<ComputedLineTax> lineTaxes;
   final double subtotal;
+  final double extraChargesTotal;
   final double discountTotal;
   final double cgstTotal;
   final double sgstTotal;
@@ -263,6 +276,7 @@ class CartTotals {
   const CartTotals({
     required this.lineTaxes,
     required this.subtotal,
+    this.extraChargesTotal = 0.0,
     required this.discountTotal,
     required this.cgstTotal,
     required this.sgstTotal,
@@ -504,4 +518,632 @@ class HsnSummaryRow {
   double totalTax = 0;
 
   HsnSummaryRow(this.hsnCode);
+}
+
+class AccountProfile {
+  final String name;
+  final String email;
+  final String phone;
+
+  const AccountProfile({
+    this.name = 'Account',
+    this.email = '',
+    this.phone = '',
+  });
+
+  AccountProfile copyWith({String? name, String? email, String? phone}) {
+    return AccountProfile(
+      name: name ?? this.name,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+    );
+  }
+
+  String toJson() => jsonEncode({'name': name, 'email': email, 'phone': phone});
+
+  factory AccountProfile.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const AccountProfile();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return AccountProfile(
+        name: (m['name'] as String?) ?? 'Account',
+        email: (m['email'] as String?) ?? '',
+        phone: (m['phone'] as String?) ?? '',
+      );
+    } catch (_) {
+      return const AccountProfile();
+    }
+  }
+}
+
+class PlanSettings {
+  final String planId; // 'free' | 'silver' | 'pro' | 'enterprise'
+  final bool printLabelsAddon;
+  final bool storeConnectAddon;
+
+  const PlanSettings({
+    this.planId = 'free',
+    this.printLabelsAddon = true,
+    this.storeConnectAddon = true,
+  });
+
+  String get displayName {
+    switch (planId) {
+      case 'silver':
+        return 'Silver plan';
+      case 'pro':
+        return 'Pro plan';
+      case 'enterprise':
+        return 'Enterprise plan';
+      default:
+        return 'Free plan';
+    }
+  }
+
+  PlanSettings copyWith({
+    String? planId,
+    bool? printLabelsAddon,
+    bool? storeConnectAddon,
+  }) {
+    return PlanSettings(
+      planId: planId ?? this.planId,
+      printLabelsAddon: printLabelsAddon ?? this.printLabelsAddon,
+      storeConnectAddon: storeConnectAddon ?? this.storeConnectAddon,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'planId': planId,
+    'printLabelsAddon': printLabelsAddon,
+    'storeConnectAddon': storeConnectAddon,
+  });
+
+  factory PlanSettings.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const PlanSettings();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return PlanSettings(
+        planId: (m['planId'] as String?) ?? 'free',
+        printLabelsAddon: (m['printLabelsAddon'] as bool?) ?? true,
+        storeConnectAddon: (m['storeConnectAddon'] as bool?) ?? true,
+      );
+    } catch (_) {
+      return const PlanSettings();
+    }
+  }
+}
+
+class StaffMember {
+  final String id;
+  final String businessId;
+  final String name;
+  final String phone;
+  final String role; // 'owner' | 'manager' | 'cashier' | 'helper'
+  final String salaryType; // 'monthly' | 'daily'
+  final double salaryAmount;
+  final String pinHash;
+  final bool isActive;
+  final int joinedAt;
+
+  const StaffMember({
+    required this.id,
+    required this.businessId,
+    required this.name,
+    this.phone = '',
+    this.role = 'cashier',
+    this.salaryType = 'monthly',
+    this.salaryAmount = 0,
+    this.pinHash = '',
+    this.isActive = true,
+    required this.joinedAt,
+  });
+}
+
+class StaffAttendanceRecord {
+  final String id;
+  final String businessId;
+  final String staffId;
+  final String dateKey; // YYYY-MM-DD
+  final String status; // 'present' | 'half_day' | 'absent' | 'leave'
+  final String note;
+  final int updatedAt;
+
+  const StaffAttendanceRecord({
+    required this.id,
+    required this.businessId,
+    required this.staffId,
+    required this.dateKey,
+    required this.status,
+    this.note = '',
+    required this.updatedAt,
+  });
+}
+
+class ActivityLogEntry {
+  final String id;
+  final String businessId;
+  final String category;
+  final String title;
+  final String detail;
+  final String actor;
+  final int createdAt;
+
+  const ActivityLogEntry({
+    required this.id,
+    required this.businessId,
+    required this.category,
+    required this.title,
+    this.detail = '',
+    this.actor = 'Owner',
+    required this.createdAt,
+  });
+}
+
+class RecycleBinEntry {
+  final String id;
+  final String businessId;
+  final String
+  entityType; // 'product' | 'party' | 'invoice' | 'expense' | 'offer' | 'staff'
+  final String entityId;
+  final String title;
+  final String subtitle;
+  final String payloadJson;
+  final int deletedAt;
+
+  const RecycleBinEntry({
+    required this.id,
+    required this.businessId,
+    required this.entityType,
+    required this.entityId,
+    required this.title,
+    this.subtitle = '',
+    required this.payloadJson,
+    required this.deletedAt,
+  });
+}
+
+class BankAccount {
+  final String id;
+  final String businessId;
+  final String name;
+  final String kind; // 'cash' | 'bank' | 'upi'
+  final String accountNo;
+  final String ifsc;
+  final double openingBalance;
+  final double currentBalance;
+  final int createdAt;
+
+  const BankAccount({
+    required this.id,
+    required this.businessId,
+    required this.name,
+    required this.kind,
+    this.accountNo = '',
+    this.ifsc = '',
+    this.openingBalance = 0,
+    this.currentBalance = 0,
+    required this.createdAt,
+  });
+}
+
+class BankTransaction {
+  final String id;
+  final String businessId;
+  final String accountId;
+  final String txType; // 'in' | 'out' | 'transfer_in' | 'transfer_out'
+  final double amount;
+  final String mode;
+  final String note;
+  final int createdAt;
+
+  const BankTransaction({
+    required this.id,
+    required this.businessId,
+    required this.accountId,
+    required this.txType,
+    required this.amount,
+    this.mode = 'bank',
+    this.note = '',
+    required this.createdAt,
+  });
+}
+
+class DayClosingRecord {
+  final String id;
+  final String businessId;
+  final String closingDate;
+  final double openingCash;
+  final double expectedCash;
+  final double countedCash;
+  final double difference;
+  final int createdAt;
+
+  const DayClosingRecord({
+    required this.id,
+    required this.businessId,
+    required this.closingDate,
+    required this.openingCash,
+    required this.expectedCash,
+    required this.countedCash,
+    required this.difference,
+    required this.createdAt,
+  });
+}
+
+class AppLockPrefs {
+  final bool lockOnLaunch;
+  final bool requirePinSettings;
+  final bool requirePinReports;
+  final bool requirePinDelete;
+
+  const AppLockPrefs({
+    this.lockOnLaunch = false,
+    this.requirePinSettings = false,
+    this.requirePinReports = false,
+    this.requirePinDelete = false,
+  });
+
+  AppLockPrefs copyWith({
+    bool? lockOnLaunch,
+    bool? requirePinSettings,
+    bool? requirePinReports,
+    bool? requirePinDelete,
+  }) {
+    return AppLockPrefs(
+      lockOnLaunch: lockOnLaunch ?? this.lockOnLaunch,
+      requirePinSettings: requirePinSettings ?? this.requirePinSettings,
+      requirePinReports: requirePinReports ?? this.requirePinReports,
+      requirePinDelete: requirePinDelete ?? this.requirePinDelete,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'lockOnLaunch': lockOnLaunch,
+    'requirePinSettings': requirePinSettings,
+    'requirePinReports': requirePinReports,
+    'requirePinDelete': requirePinDelete,
+  });
+
+  factory AppLockPrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const AppLockPrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return AppLockPrefs(
+        lockOnLaunch: (m['lockOnLaunch'] as bool?) ?? false,
+        requirePinSettings: (m['requirePinSettings'] as bool?) ?? false,
+        requirePinReports: (m['requirePinReports'] as bool?) ?? false,
+        requirePinDelete: (m['requirePinDelete'] as bool?) ?? false,
+      );
+    } catch (_) {
+      return const AppLockPrefs();
+    }
+  }
+}
+
+class NotifPrefs {
+  final bool lowStock;
+  final bool expiry;
+  final int expiryDays;
+  final bool dues;
+  final bool closeDayReminder;
+
+  const NotifPrefs({
+    this.lowStock = true,
+    this.expiry = true,
+    this.expiryDays = 30,
+    this.dues = true,
+    this.closeDayReminder = true,
+  });
+
+  NotifPrefs copyWith({
+    bool? lowStock,
+    bool? expiry,
+    int? expiryDays,
+    bool? dues,
+    bool? closeDayReminder,
+  }) {
+    return NotifPrefs(
+      lowStock: lowStock ?? this.lowStock,
+      expiry: expiry ?? this.expiry,
+      expiryDays: expiryDays ?? this.expiryDays,
+      dues: dues ?? this.dues,
+      closeDayReminder: closeDayReminder ?? this.closeDayReminder,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'lowStock': lowStock,
+    'expiry': expiry,
+    'expiryDays': expiryDays,
+    'dues': dues,
+    'closeDayReminder': closeDayReminder,
+  });
+
+  factory NotifPrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const NotifPrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return NotifPrefs(
+        lowStock: (m['lowStock'] as bool?) ?? true,
+        expiry: (m['expiry'] as bool?) ?? true,
+        expiryDays: (m['expiryDays'] as num?)?.toInt() ?? 30,
+        dues: (m['dues'] as bool?) ?? true,
+        closeDayReminder: (m['closeDayReminder'] as bool?) ?? true,
+      );
+    } catch (_) {
+      return const NotifPrefs();
+    }
+  }
+}
+
+class HardwarePrefs {
+  final bool scannerBeep;
+  final bool usbHidMode;
+  final bool scaleEnabled;
+  final int scaleBaud;
+  final String scalePrefix;
+  final String btPrinterName;
+
+  const HardwarePrefs({
+    this.scannerBeep = true,
+    this.usbHidMode = true,
+    this.scaleEnabled = false,
+    this.scaleBaud = 9600,
+    this.scalePrefix = '20',
+    this.btPrinterName = '',
+  });
+
+  HardwarePrefs copyWith({
+    bool? scannerBeep,
+    bool? usbHidMode,
+    bool? scaleEnabled,
+    int? scaleBaud,
+    String? scalePrefix,
+    String? btPrinterName,
+  }) {
+    return HardwarePrefs(
+      scannerBeep: scannerBeep ?? this.scannerBeep,
+      usbHidMode: usbHidMode ?? this.usbHidMode,
+      scaleEnabled: scaleEnabled ?? this.scaleEnabled,
+      scaleBaud: scaleBaud ?? this.scaleBaud,
+      scalePrefix: scalePrefix ?? this.scalePrefix,
+      btPrinterName: btPrinterName ?? this.btPrinterName,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'scannerBeep': scannerBeep,
+    'usbHidMode': usbHidMode,
+    'scaleEnabled': scaleEnabled,
+    'scaleBaud': scaleBaud,
+    'scalePrefix': scalePrefix,
+    'btPrinterName': btPrinterName,
+  });
+
+  factory HardwarePrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const HardwarePrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return HardwarePrefs(
+        scannerBeep: (m['scannerBeep'] as bool?) ?? true,
+        usbHidMode: (m['usbHidMode'] as bool?) ?? true,
+        scaleEnabled: (m['scaleEnabled'] as bool?) ?? false,
+        scaleBaud: (m['scaleBaud'] as num?)?.toInt() ?? 9600,
+        scalePrefix: (m['scalePrefix'] as String?) ?? '20',
+        btPrinterName: (m['btPrinterName'] as String?) ?? '',
+      );
+    } catch (_) {
+      return const HardwarePrefs();
+    }
+  }
+}
+
+class LoyaltyPrefs {
+  final int pointsPerHundred;
+  final double redeemValuePerPoint;
+  final int minRedeemPoints;
+
+  const LoyaltyPrefs({
+    this.pointsPerHundred = 1,
+    this.redeemValuePerPoint = 1.0,
+    this.minRedeemPoints = 10,
+  });
+
+  LoyaltyPrefs copyWith({
+    int? pointsPerHundred,
+    double? redeemValuePerPoint,
+    int? minRedeemPoints,
+  }) {
+    return LoyaltyPrefs(
+      pointsPerHundred: pointsPerHundred ?? this.pointsPerHundred,
+      redeemValuePerPoint: redeemValuePerPoint ?? this.redeemValuePerPoint,
+      minRedeemPoints: minRedeemPoints ?? this.minRedeemPoints,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'pointsPerHundred': pointsPerHundred,
+    'redeemValuePerPoint': redeemValuePerPoint,
+    'minRedeemPoints': minRedeemPoints,
+  });
+
+  factory LoyaltyPrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const LoyaltyPrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return LoyaltyPrefs(
+        pointsPerHundred: (m['pointsPerHundred'] as num?)?.toInt() ?? 1,
+        redeemValuePerPoint:
+            (m['redeemValuePerPoint'] as num?)?.toDouble() ?? 1.0,
+        minRedeemPoints: (m['minRedeemPoints'] as num?)?.toInt() ?? 10,
+      );
+    } catch (_) {
+      return const LoyaltyPrefs();
+    }
+  }
+}
+
+class OnlineCatalogPrefs {
+  final bool enabled;
+  final String tagline;
+  final String whatsapp;
+  final String deliveryNote;
+  final List<String> hiddenProductIds;
+
+  const OnlineCatalogPrefs({
+    this.enabled = true,
+    this.tagline =
+        'Fresh stock & best local prices — order directly on WhatsApp!',
+    this.whatsapp = '',
+    this.deliveryNote = 'Store pickup & local delivery available',
+    this.hiddenProductIds = const [],
+  });
+
+  OnlineCatalogPrefs copyWith({
+    bool? enabled,
+    String? tagline,
+    String? whatsapp,
+    String? deliveryNote,
+    List<String>? hiddenProductIds,
+  }) {
+    return OnlineCatalogPrefs(
+      enabled: enabled ?? this.enabled,
+      tagline: tagline ?? this.tagline,
+      whatsapp: whatsapp ?? this.whatsapp,
+      deliveryNote: deliveryNote ?? this.deliveryNote,
+      hiddenProductIds: hiddenProductIds ?? this.hiddenProductIds,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'enabled': enabled,
+    'tagline': tagline,
+    'whatsapp': whatsapp,
+    'deliveryNote': deliveryNote,
+    'hiddenProductIds': hiddenProductIds,
+  });
+
+  factory OnlineCatalogPrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const OnlineCatalogPrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return OnlineCatalogPrefs(
+        enabled: (m['enabled'] as bool?) ?? true,
+        tagline:
+            (m['tagline'] as String?) ??
+            'Fresh stock & best local prices — order directly on WhatsApp!',
+        whatsapp: (m['whatsapp'] as String?) ?? '',
+        deliveryNote:
+            (m['deliveryNote'] as String?) ??
+            'Store pickup & local delivery available',
+        hiddenProductIds: ((m['hiddenProductIds'] as List<dynamic>?) ?? [])
+            .map((e) => e.toString())
+            .toList(),
+      );
+    } catch (_) {
+      return const OnlineCatalogPrefs();
+    }
+  }
+}
+
+class StoreConnectPrefs {
+  final String wooUrl;
+  final String wooKey;
+  final String wooSecret;
+  final String shopifyDomain;
+  final String shopifyToken;
+  final String sheetUrl;
+
+  const StoreConnectPrefs({
+    this.wooUrl = '',
+    this.wooKey = '',
+    this.wooSecret = '',
+    this.shopifyDomain = '',
+    this.shopifyToken = '',
+    this.sheetUrl = '',
+  });
+
+  StoreConnectPrefs copyWith({
+    String? wooUrl,
+    String? wooKey,
+    String? wooSecret,
+    String? shopifyDomain,
+    String? shopifyToken,
+    String? sheetUrl,
+  }) {
+    return StoreConnectPrefs(
+      wooUrl: wooUrl ?? this.wooUrl,
+      wooKey: wooKey ?? this.wooKey,
+      wooSecret: wooSecret ?? this.wooSecret,
+      shopifyDomain: shopifyDomain ?? this.shopifyDomain,
+      shopifyToken: shopifyToken ?? this.shopifyToken,
+      sheetUrl: sheetUrl ?? this.sheetUrl,
+    );
+  }
+
+  String toJson() => jsonEncode({
+    'wooUrl': wooUrl,
+    'wooKey': wooKey,
+    'wooSecret': wooSecret,
+    'shopifyDomain': shopifyDomain,
+    'shopifyToken': shopifyToken,
+    'sheetUrl': sheetUrl,
+  });
+
+  factory StoreConnectPrefs.fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const StoreConnectPrefs();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return StoreConnectPrefs(
+        wooUrl: (m['wooUrl'] as String?) ?? '',
+        wooKey: (m['wooKey'] as String?) ?? '',
+        wooSecret: (m['wooSecret'] as String?) ?? '',
+        shopifyDomain: (m['shopifyDomain'] as String?) ?? '',
+        shopifyToken: (m['shopifyToken'] as String?) ?? '',
+        sheetUrl: (m['sheetUrl'] as String?) ?? '',
+      );
+    } catch (_) {
+      return const StoreConnectPrefs();
+    }
+  }
+}
+
+class ReferralEntry {
+  final String id;
+  final String? referrerPartyId;
+  final String referrerName;
+  final String referredName;
+  final String phone;
+  final int bonusPoints;
+  final int createdAt;
+
+  const ReferralEntry({
+    required this.id,
+    this.referrerPartyId,
+    required this.referrerName,
+    required this.referredName,
+    this.phone = '',
+    this.bonusPoints = 50,
+    required this.createdAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'referrerPartyId': referrerPartyId,
+    'referrerName': referrerName,
+    'referredName': referredName,
+    'phone': phone,
+    'bonusPoints': bonusPoints,
+    'createdAt': createdAt,
+  };
+
+  factory ReferralEntry.fromJson(Map<String, dynamic> m) => ReferralEntry(
+    id: (m['id'] as String?) ?? '',
+    referrerPartyId: m['referrerPartyId'] as String?,
+    referrerName: (m['referrerName'] as String?) ?? '',
+    referredName: (m['referredName'] as String?) ?? '',
+    phone: (m['phone'] as String?) ?? '',
+    bonusPoints: (m['bonusPoints'] as num?)?.toInt() ?? 50,
+    createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
+  );
 }

@@ -48,6 +48,13 @@ void main() {
     expect(totals.cgstTotal, 18.0);
     expect(totals.sgstTotal, 18.0);
     expect(totals.grandTotal, 236.0);
+
+    container
+        .read(cartProvider.notifier)
+        .addExtraCharge('Delivery charges', 40);
+    final withCharge = container.read(cartTotalsProvider);
+    expect(withCharge.extraChargesTotal, 40.0);
+    expect(withCharge.grandTotal, 276.0);
   });
 
   test('AppStrings supports English, Hindi, Marathi, and Tamil', () {

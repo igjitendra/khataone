@@ -67,8 +67,33 @@ IconData iconForCategory(String category) {
       c.contains('apparel') ||
       c.contains('garment') ||
       c.contains('wear') ||
+      c.contains('shirt') ||
+      c.contains('fabric') ||
+      c.contains('textile') ||
+      c == 'men' ||
+      c == 'women' ||
+      c == 'kids' ||
       c.contains('fashion')) {
     return Icons.checkroom_outlined;
+  }
+  if (c.contains('shoe') ||
+      c.contains('footwear') ||
+      c.contains('sandal') ||
+      c.contains('boot')) {
+    return Icons.hiking_outlined;
+  }
+  if (c.contains('jewel') ||
+      c.contains('gold') ||
+      c.contains('silver') ||
+      c.contains('diamond') ||
+      c.contains('coin')) {
+    return Icons.diamond_outlined;
+  }
+  if (c.contains('frame') ||
+      c.contains('lens') ||
+      c.contains('optical') ||
+      c.contains('sunglass')) {
+    return Icons.visibility_outlined;
   }
   if (c.contains('hardware') ||
       c.contains('tool') ||

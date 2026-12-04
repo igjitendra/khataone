@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,27 @@ final localeBootProvider = FutureProvider<void>((ref) async {
   final saved = await ref.read(khataDbProvider).getKv('app_locale');
   if (saved != null && saved.isNotEmpty) {
     ref.read(localeProvider.notifier).state = saved;
+  }
+});
+
+Future<void> setAppThemeMode(WidgetRef ref, ThemeMode mode) async {
+  ref.read(themeModeProvider.notifier).state = mode;
+  final raw = switch (mode) {
+    ThemeMode.dark => 'dark',
+    ThemeMode.system => 'system',
+    ThemeMode.light => 'light',
+  };
+  await ref.read(khataDbProvider).setKv('app_theme_mode', raw);
+}
+
+final themeBootProvider = FutureProvider<void>((ref) async {
+  final saved = await ref.read(khataDbProvider).getKv('app_theme_mode');
+  if (saved == 'dark') {
+    ref.read(themeModeProvider.notifier).state = ThemeMode.dark;
+  } else if (saved == 'system') {
+    ref.read(themeModeProvider.notifier).state = ThemeMode.system;
+  } else if (saved == 'light') {
+    ref.read(themeModeProvider.notifier).state = ThemeMode.light;
   }
 });
 
@@ -318,15 +340,19 @@ final appLockedProvider = StateProvider<bool>((ref) => false);
 
 class CartState {
   final List<CartLine> lines;
+  final List<AdditionalCharge> extraCharges;
   final double billDiscount;
   final bool isInterstate;
+  final String billMode; // 'retail' | 'invoice'
   final String docType; // 'invoice' | 'estimate' | 'challan'
   final PartyAccount? selectedCustomer;
 
   const CartState({
     this.lines = const [],
+    this.extraCharges = const [],
     this.billDiscount = 0,
     this.isInterstate = false,
+    this.billMode = 'retail',
     this.docType = 'invoice',
     this.selectedCustomer,
   });
@@ -336,16 +362,20 @@ class CartState {
 
   CartState copyWith({
     List<CartLine>? lines,
+    List<AdditionalCharge>? extraCharges,
     double? billDiscount,
     bool? isInterstate,
+    String? billMode,
     String? docType,
     PartyAccount? selectedCustomer,
     bool clearCustomer = false,
   }) {
     return CartState(
       lines: lines ?? this.lines,
+      extraCharges: extraCharges ?? this.extraCharges,
       billDiscount: billDiscount ?? this.billDiscount,
       isInterstate: isInterstate ?? this.isInterstate,
+      billMode: billMode ?? this.billMode,
       docType: docType ?? this.docType,
       selectedCustomer: clearCustomer
           ? null
@@ -418,13 +448,72 @@ class CartNotifier extends StateNotifier<CartState> {
 
   void setBillDiscount(double d) =>
       state = state.copyWith(billDiscount: max(0, d));
+  void addExtraCharge(String label, double amount) {
+    if (amount <= 0) return;
+    final cleanLabel = label.trim().isEmpty ? 'Other charges' : label.trim();
+    final id = '${DateTime.now().microsecondsSinceEpoch}';
+    state = state.copyWith(
+      extraCharges: [
+        ...state.extraCharges,
+        AdditionalCharge(id: id, label: cleanLabel, amount: amount),
+      ],
+    );
+  }
+
+  void removeExtraCharge(String id) {
+    state = state.copyWith(
+      extraCharges: state.extraCharges.where((c) => c.id != id).toList(),
+    );
+  }
+
+  void setBillMode(String m) =>
+      state = state.copyWith(billMode: m, docType: 'invoice');
   void setInterstate(bool v) => state = state.copyWith(isInterstate: v);
   void setDocType(String t) => state = state.copyWith(docType: t);
   void selectCustomer(PartyAccount? c) => state = c == null
       ? state.copyWith(clearCustomer: true)
       : state.copyWith(selectedCustomer: c);
+  void restoreCart(CartState held) => state = held;
   void clear() => state = const CartState();
 }
+
+class HeldCartEntry {
+  final String id;
+  final int heldAt;
+  final CartState cart;
+  final double totalAmount;
+
+  const HeldCartEntry({
+    required this.id,
+    required this.heldAt,
+    required this.cart,
+    required this.totalAmount,
+  });
+}
+
+class HeldCartsNotifier extends StateNotifier<List<HeldCartEntry>> {
+  HeldCartsNotifier() : super(const []);
+
+  void parkCart(CartState cart, double totalAmount) {
+    if (cart.lines.isEmpty) return;
+    final entry = HeldCartEntry(
+      id: '${DateTime.now().microsecondsSinceEpoch}',
+      heldAt: DateTime.now().millisecondsSinceEpoch,
+      cart: cart,
+      totalAmount: totalAmount,
+    );
+    state = [entry, ...state];
+  }
+
+  void removeHeld(String id) {
+    state = state.where((e) => e.id != id).toList();
+  }
+}
+
+final heldCartsProvider =
+    StateNotifierProvider<HeldCartsNotifier, List<HeldCartEntry>>(
+      (ref) => HeldCartsNotifier(),
+    );
 
 final cartProvider = StateNotifierProvider<CartNotifier, CartState>(
   (ref) => CartNotifier(),
@@ -506,13 +595,17 @@ final cartTotalsProvider = Provider<CartTotals>((ref) {
     sumLines += lineTotal;
   }
 
-  final rawTotal = max(0.0, sumLines - cart.billDiscount);
+  final extraSum = _round2(
+    cart.extraCharges.fold<double>(0.0, (a, b) => a + b.amount),
+  );
+  final rawTotal = max(0.0, sumLines + extraSum - cart.billDiscount);
   final roundedTotal = rawTotal.roundToDouble();
   final roundOff = _round2(roundedTotal - rawTotal);
 
   return CartTotals(
     lineTaxes: lineTaxes,
     subtotal: _round2(subtotal),
+    extraChargesTotal: extraSum,
     discountTotal: _round2(lineDiscounts + cart.billDiscount),
     cgstTotal: _round2(cgstTotal),
     sgstTotal: _round2(sgstTotal),
@@ -522,3 +615,389 @@ final cartTotalsProvider = Provider<CartTotals>((ref) {
     grandTotal: _round2(roundedTotal),
   );
 });
+
+// --- Phase 4 Providers: Manage Hub Features ---
+
+void invalidateAllBusinessData(WidgetRef ref) {
+  ref.invalidate(businessProvider);
+  ref.invalidate(allBusinessesProvider);
+  ref.invalidate(businessNicheProvider);
+  ref.invalidate(productsProvider);
+  ref.invalidate(partiesProvider);
+  ref.invalidate(invoicesProvider);
+  ref.invalidate(expensesProvider);
+  ref.invalidate(purchaseOrdersProvider);
+  ref.invalidate(offersProvider);
+  ref.invalidate(staffPinsProvider);
+  ref.invalidate(staffMembersProvider);
+  ref.invalidate(activityLogsProvider);
+  ref.invalidate(recycleBinProvider);
+  ref.invalidate(bankAccountsProvider);
+  ref.invalidate(bankTransactionsProvider);
+  ref.invalidate(dayClosingsProvider);
+  ref.invalidate(accountProfileProvider);
+  ref.invalidate(planSettingsProvider);
+}
+
+class AccountProfileNotifier extends AsyncNotifier<AccountProfile> {
+  @override
+  Future<AccountProfile> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('account_profile_json');
+    return AccountProfile.fromJson(raw);
+  }
+
+  Future<void> save(AccountProfile profile) async {
+    await ref
+        .read(khataDbProvider)
+        .setKv('account_profile_json', profile.toJson());
+    state = AsyncData(profile);
+  }
+}
+
+final accountProfileProvider =
+    AsyncNotifierProvider<AccountProfileNotifier, AccountProfile>(
+      AccountProfileNotifier.new,
+    );
+
+class PlanSettingsNotifier extends AsyncNotifier<PlanSettings> {
+  @override
+  Future<PlanSettings> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('plan_settings_json');
+    return PlanSettings.fromJson(raw);
+  }
+
+  Future<void> save(PlanSettings settings) async {
+    await ref
+        .read(khataDbProvider)
+        .setKv('plan_settings_json', settings.toJson());
+    state = AsyncData(settings);
+  }
+}
+
+final planSettingsProvider =
+    AsyncNotifierProvider<PlanSettingsNotifier, PlanSettings>(
+      PlanSettingsNotifier.new,
+    );
+
+class StaffMembersNotifier extends AsyncNotifier<List<StaffMember>> {
+  @override
+  Future<List<StaffMember>> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    return ref.read(khataDbProvider).loadStaffMembers(biz.id);
+  }
+
+  Future<void> saveStaff(StaffMember member, {String? newRawPin}) async {
+    await ref
+        .read(khataDbProvider)
+        .saveStaffMember(member, newRawPin: newRawPin);
+    ref.invalidateSelf();
+    ref.invalidate(activityLogsProvider);
+  }
+
+  Future<void> deleteStaff(String id) async {
+    await ref.read(khataDbProvider).deleteStaffMember(id);
+    ref.invalidateSelf();
+    ref.invalidate(recycleBinProvider);
+    ref.invalidate(activityLogsProvider);
+  }
+}
+
+final staffMembersProvider =
+    AsyncNotifierProvider<StaffMembersNotifier, List<StaffMember>>(
+      StaffMembersNotifier.new,
+    );
+
+final activityLogsProvider = FutureProvider<List<ActivityLogEntry>>((
+  ref,
+) async {
+  final biz = await ref.watch(businessProvider.future);
+  return ref.read(khataDbProvider).loadActivityLogs(biz.id);
+});
+
+class RecycleBinNotifier extends AsyncNotifier<List<RecycleBinEntry>> {
+  @override
+  Future<List<RecycleBinEntry>> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    return ref.read(khataDbProvider).loadRecycleBin(biz.id);
+  }
+
+  Future<String?> restore(String binId) async {
+    final entityType = await ref
+        .read(khataDbProvider)
+        .restoreFromRecycleBin(binId);
+    ref.invalidateSelf();
+    ref.invalidate(activityLogsProvider);
+    switch (entityType) {
+      case 'product':
+        ref.invalidate(productsProvider);
+      case 'party':
+        ref.invalidate(partiesProvider);
+      case 'invoice':
+        ref.invalidate(invoicesProvider);
+      case 'expense':
+        ref.invalidate(expensesProvider);
+      case 'offer':
+        ref.invalidate(offersProvider);
+      case 'staff':
+        ref.invalidate(staffMembersProvider);
+    }
+    return entityType;
+  }
+
+  Future<void> purge(String binId) async {
+    await ref.read(khataDbProvider).purgeFromRecycleBin(binId);
+    ref.invalidateSelf();
+  }
+
+  Future<void> emptyAll() async {
+    final biz = await ref.read(businessProvider.future);
+    await ref.read(khataDbProvider).emptyRecycleBin(biz.id);
+    ref.invalidateSelf();
+    ref.invalidate(activityLogsProvider);
+  }
+}
+
+final recycleBinProvider =
+    AsyncNotifierProvider<RecycleBinNotifier, List<RecycleBinEntry>>(
+      RecycleBinNotifier.new,
+    );
+
+class BankAccountsNotifier extends AsyncNotifier<List<BankAccount>> {
+  @override
+  Future<List<BankAccount>> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    return ref.read(khataDbProvider).loadBankAccounts(biz.id);
+  }
+
+  Future<void> saveAccount(BankAccount acc) async {
+    await ref.read(khataDbProvider).saveBankAccount(acc);
+    ref.invalidateSelf();
+    ref.invalidate(activityLogsProvider);
+  }
+
+  Future<void> recordTx({
+    required String accountId,
+    required String txType,
+    required double amount,
+    required String mode,
+    String note = '',
+  }) async {
+    final biz = await ref.read(businessProvider.future);
+    await ref
+        .read(khataDbProvider)
+        .recordBankTransaction(
+          businessId: biz.id,
+          accountId: accountId,
+          txType: txType,
+          amount: amount,
+          mode: mode,
+          note: note,
+        );
+    ref.invalidateSelf();
+    ref.invalidate(bankTransactionsProvider);
+    ref.invalidate(activityLogsProvider);
+  }
+
+  Future<void> transfer({
+    required String fromAccountId,
+    required String toAccountId,
+    required double amount,
+    String note = '',
+  }) async {
+    final biz = await ref.read(businessProvider.future);
+    await ref
+        .read(khataDbProvider)
+        .transferBetweenAccounts(
+          businessId: biz.id,
+          fromAccountId: fromAccountId,
+          toAccountId: toAccountId,
+          amount: amount,
+          note: note,
+        );
+    ref.invalidateSelf();
+    ref.invalidate(bankTransactionsProvider);
+    ref.invalidate(activityLogsProvider);
+  }
+}
+
+final bankAccountsProvider =
+    AsyncNotifierProvider<BankAccountsNotifier, List<BankAccount>>(
+      BankAccountsNotifier.new,
+    );
+
+final bankTransactionsProvider = FutureProvider<List<BankTransaction>>((
+  ref,
+) async {
+  final biz = await ref.watch(businessProvider.future);
+  return ref.read(khataDbProvider).loadBankTransactions(biz.id);
+});
+
+final dayClosingsProvider = FutureProvider<List<DayClosingRecord>>((ref) async {
+  final biz = await ref.watch(businessProvider.future);
+  return ref.read(khataDbProvider).loadDayClosings(biz.id);
+});
+
+class AppLockPrefsNotifier extends AsyncNotifier<AppLockPrefs> {
+  @override
+  Future<AppLockPrefs> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('app_lock_prefs_json');
+    return AppLockPrefs.fromJson(raw);
+  }
+
+  Future<void> save(AppLockPrefs prefs) async {
+    await ref
+        .read(khataDbProvider)
+        .setKv('app_lock_prefs_json', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final appLockPrefsProvider =
+    AsyncNotifierProvider<AppLockPrefsNotifier, AppLockPrefs>(
+      AppLockPrefsNotifier.new,
+    );
+
+class NotifPrefsNotifier extends AsyncNotifier<NotifPrefs> {
+  @override
+  Future<NotifPrefs> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('notif_prefs_json');
+    return NotifPrefs.fromJson(raw);
+  }
+
+  Future<void> save(NotifPrefs prefs) async {
+    await ref.read(khataDbProvider).setKv('notif_prefs_json', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final notifPrefsProvider =
+    AsyncNotifierProvider<NotifPrefsNotifier, NotifPrefs>(
+      NotifPrefsNotifier.new,
+    );
+
+class HardwarePrefsNotifier extends AsyncNotifier<HardwarePrefs> {
+  @override
+  Future<HardwarePrefs> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('hardware_prefs_json');
+    return HardwarePrefs.fromJson(raw);
+  }
+
+  Future<void> save(HardwarePrefs prefs) async {
+    await ref
+        .read(khataDbProvider)
+        .setKv('hardware_prefs_json', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final hardwarePrefsProvider =
+    AsyncNotifierProvider<HardwarePrefsNotifier, HardwarePrefs>(
+      HardwarePrefsNotifier.new,
+    );
+
+class LoyaltyPrefsNotifier extends AsyncNotifier<LoyaltyPrefs> {
+  @override
+  Future<LoyaltyPrefs> build() async {
+    final raw = await ref.read(khataDbProvider).getKv('loyalty_prefs_json');
+    return LoyaltyPrefs.fromJson(raw);
+  }
+
+  Future<void> save(LoyaltyPrefs prefs) async {
+    await ref.read(khataDbProvider).setKv('loyalty_prefs_json', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final loyaltyPrefsProvider =
+    AsyncNotifierProvider<LoyaltyPrefsNotifier, LoyaltyPrefs>(
+      LoyaltyPrefsNotifier.new,
+    );
+
+class OnlineCatalogPrefsNotifier extends AsyncNotifier<OnlineCatalogPrefs> {
+  @override
+  Future<OnlineCatalogPrefs> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    final raw = await ref
+        .read(khataDbProvider)
+        .getKv('online_catalog_${biz.id}');
+    return OnlineCatalogPrefs.fromJson(raw);
+  }
+
+  Future<void> save(OnlineCatalogPrefs prefs) async {
+    final biz = await ref.read(businessProvider.future);
+    await ref
+        .read(khataDbProvider)
+        .setKv('online_catalog_${biz.id}', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final onlineCatalogPrefsProvider =
+    AsyncNotifierProvider<OnlineCatalogPrefsNotifier, OnlineCatalogPrefs>(
+      OnlineCatalogPrefsNotifier.new,
+    );
+
+class StoreConnectPrefsNotifier extends AsyncNotifier<StoreConnectPrefs> {
+  @override
+  Future<StoreConnectPrefs> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    final raw = await ref
+        .read(khataDbProvider)
+        .getKv('store_connect_${biz.id}');
+    return StoreConnectPrefs.fromJson(raw);
+  }
+
+  Future<void> save(StoreConnectPrefs prefs) async {
+    final biz = await ref.read(businessProvider.future);
+    await ref
+        .read(khataDbProvider)
+        .setKv('store_connect_${biz.id}', prefs.toJson());
+    state = AsyncData(prefs);
+  }
+}
+
+final storeConnectPrefsProvider =
+    AsyncNotifierProvider<StoreConnectPrefsNotifier, StoreConnectPrefs>(
+      StoreConnectPrefsNotifier.new,
+    );
+
+class ReferralsNotifier extends AsyncNotifier<List<ReferralEntry>> {
+  @override
+  Future<List<ReferralEntry>> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    final raw = await ref.read(khataDbProvider).getKv('referrals_${biz.id}');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => ReferralEntry.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addReferral(ReferralEntry entry) async {
+    final biz = await ref.read(businessProvider.future);
+    final cur = state.valueOrNull ?? await future;
+    final next = [entry, ...cur];
+    await ref
+        .read(khataDbProvider)
+        .setKv(
+          'referrals_${biz.id}',
+          jsonEncode(next.map((e) => e.toJson()).toList()),
+        );
+    if (entry.referrerPartyId != null && entry.bonusPoints > 0) {
+      await ref
+          .read(khataDbProvider)
+          .awardLoyaltyPoints(entry.referrerPartyId!, entry.bonusPoints);
+      ref.invalidate(partiesProvider);
+    }
+    state = AsyncData(next);
+  }
+}
+
+final referralsProvider =
+    AsyncNotifierProvider<ReferralsNotifier, List<ReferralEntry>>(
+      ReferralsNotifier.new,
+    );

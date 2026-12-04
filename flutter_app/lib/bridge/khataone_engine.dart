@@ -438,6 +438,83 @@ class KhataOfflineDb {
           is_active INTEGER NOT NULL DEFAULT 1
         )
       ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS staff_members (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          role TEXT NOT NULL DEFAULT 'cashier',
+          salary_type TEXT NOT NULL DEFAULT 'monthly',
+          salary_amount REAL NOT NULL DEFAULT 0.0,
+          pin_hash TEXT NOT NULL DEFAULT '',
+          is_active INTEGER NOT NULL DEFAULT 1,
+          joined_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS staff_attendance (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          staff_id TEXT NOT NULL,
+          date_key TEXT NOT NULL,
+          status TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_att_unique
+        ON staff_attendance(staff_id, date_key)
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS activity_logs (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          category TEXT NOT NULL,
+          title TEXT NOT NULL,
+          detail TEXT NOT NULL DEFAULT '',
+          actor TEXT NOT NULL DEFAULT 'Owner',
+          created_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS recycle_bin (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          subtitle TEXT NOT NULL DEFAULT '',
+          payload_json TEXT NOT NULL,
+          deleted_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS bank_accounts (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          account_no TEXT NOT NULL DEFAULT '',
+          ifsc TEXT NOT NULL DEFAULT '',
+          opening_balance REAL NOT NULL DEFAULT 0.0,
+          current_balance REAL NOT NULL DEFAULT 0.0,
+          created_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS bank_transactions (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          tx_type TEXT NOT NULL,
+          amount REAL NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'bank',
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        )
+      ''');
       await _ensureDefaultWorkspace(database);
       _db = database;
       return database;
@@ -602,10 +679,20 @@ class KhataOfflineDb {
 
   Future<void> saveProduct(ProductItem item) async {
     final database = await db;
+    final isNew = item.id.isEmpty;
     await database.insert(
       'products',
       _productToRow(item),
       conflictAlgorithm: sqf.ConflictAlgorithm.replace,
+    );
+    await logActivity(
+      businessId: item.businessId,
+      category: 'inventory',
+      title: isNew
+          ? 'Added product: ${item.name}'
+          : 'Updated product: ${item.name}',
+      detail:
+          'Price ${item.sellPrice.toStringAsFixed(2)} • Stock ${item.stockQty} ${item.unit}',
     );
   }
 
@@ -623,11 +710,43 @@ class KhataOfflineDb {
       }
       await batch.commit(noResult: true);
     });
+    await logActivity(
+      businessId: items.first.businessId,
+      category: 'inventory',
+      title: 'Added ${items.length} products in batch',
+      detail: items.take(3).map((e) => e.name).join(', '),
+    );
   }
 
   Future<void> deleteProduct(String id) async {
     final database = await db;
-    await database.delete('products', where: 'id = ?', whereArgs: [id]);
+    final rows = await database.query(
+      'products',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    final bizId = row['business_id'] as String;
+    final name = row['name'] as String;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': bizId,
+        'entity_type': 'product',
+        'entity_id': id,
+        'title': name,
+        'subtitle': '${row['category']} • Stock ${row['stock_qty']}',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('products', where: 'id = ?', whereArgs: [id]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'inventory',
+      title: 'Moved product to Recycle bin: $name',
+    );
   }
 
   Future<List<PartyAccount>> loadParties(String businessId) async {
@@ -656,9 +775,10 @@ class KhataOfflineDb {
         .toList();
   }
 
-  Future<void> saveParty(PartyAccount party) async {
+  Future<String> saveParty(PartyAccount party) async {
     final database = await db;
-    final id = party.id.isEmpty ? _uuid.v4() : party.id;
+    final isNew = party.id.isEmpty;
+    final id = isNew ? _uuid.v4() : party.id;
     await database.insert('parties', {
       'id': id,
       'business_id': party.businessId,
@@ -671,14 +791,37 @@ class KhataOfflineDb {
       'balance': party.balance,
       'loyalty_points': party.loyaltyPoints,
     }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
+    await logActivity(
+      businessId: party.businessId,
+      category: 'khata',
+      title: isNew
+          ? 'Added ${party.kind}: ${party.name}'
+          : 'Updated ${party.kind}: ${party.name}',
+      detail: party.phone.isNotEmpty ? party.phone : 'Balance ${party.balance}',
+    );
+    return id;
   }
 
   Future<void> recordPartySettlement(String partyId, double deltaAmount) async {
     final database = await db;
+    final rows = await database.query(
+      'parties',
+      where: 'id = ?',
+      whereArgs: [partyId],
+    );
     await database.rawUpdate(
       'UPDATE parties SET balance = MAX(0, balance - ?) WHERE id = ?',
       [deltaAmount, partyId],
     );
+    if (rows.isNotEmpty) {
+      final pRow = rows.first;
+      await logActivity(
+        businessId: pRow['business_id'] as String,
+        category: 'khata',
+        title: 'Settled payment for ${pRow['name']}',
+        detail: 'Amount ${deltaAmount.toStringAsFixed(2)}',
+      );
+    }
   }
 
   Future<List<InvoiceRecord>> loadInvoices(String businessId) async {
@@ -734,6 +877,7 @@ class KhataOfflineDb {
     required BusinessProfile biz,
     required String docType,
     required List<CartLine> lines,
+    List<AdditionalCharge> extraCharges = const [],
     required CartTotals totals,
     required String? partyId,
     required String partyName,
@@ -763,26 +907,43 @@ class KhataOfflineDb {
         ? 'paid'
         : (paidAmount > 0 ? 'partial' : 'unpaid');
 
-    final itemsList = List.generate(lines.length, (i) {
-      final l = lines[i];
-      final t = totals.lineTaxes[i];
-      return {
-        'productId': l.product.id,
-        'name': l.product.name,
-        'hsnCode': l.product.hsnCode,
-        'unit': l.sellByPack && l.product.packUnit.isNotEmpty
-            ? l.product.packUnit
-            : l.product.unit,
-        'qty': l.qty,
-        'unitPrice': l.unitPrice,
-        'discountAmount': l.discountAmount,
-        'taxRate': l.product.taxRate,
-        'cgst': t.cgst,
-        'sgst': t.sgst,
-        'igst': t.igst,
-        'lineTotal': t.lineTotal,
-      };
-    });
+    final itemsList = [
+      ...List.generate(lines.length, (i) {
+        final l = lines[i];
+        final t = totals.lineTaxes[i];
+        return {
+          'productId': l.product.id,
+          'name': l.product.name,
+          'hsnCode': l.product.hsnCode,
+          'unit': l.sellByPack && l.product.packUnit.isNotEmpty
+              ? l.product.packUnit
+              : l.product.unit,
+          'qty': l.qty,
+          'unitPrice': l.unitPrice,
+          'discountAmount': l.discountAmount,
+          'taxRate': l.product.taxRate,
+          'cgst': t.cgst,
+          'sgst': t.sgst,
+          'igst': t.igst,
+          'lineTotal': t.lineTotal,
+        };
+      }),
+      for (final ch in extraCharges)
+        {
+          'productId': '',
+          'name': ch.label,
+          'hsnCode': '',
+          'unit': 'chg',
+          'qty': 1.0,
+          'unitPrice': ch.amount,
+          'discountAmount': 0.0,
+          'taxRate': 0.0,
+          'cgst': 0.0,
+          'sgst': 0.0,
+          'igst': 0.0,
+          'lineTotal': ch.amount,
+        },
+    ];
 
     await database.transaction((txn) async {
       await txn.insert('invoices', {
@@ -837,6 +998,14 @@ class KhataOfflineDb {
         }
       }
     });
+
+    await logActivity(
+      businessId: biz.id,
+      category: 'sales',
+      title: 'Created $docType $billNo ($partyName)',
+      detail:
+          'Total ${biz.currencySymbol}${totals.grandTotal.toStringAsFixed(2)} • $paymentModes',
+    );
 
     return InvoiceRecord(
       id: id,
@@ -915,6 +1084,13 @@ class KhataOfflineDb {
       'note': note,
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
+    await logActivity(
+      businessId: businessId,
+      category: 'books',
+      title: 'Added expense: $category',
+      detail:
+          '${amount.toStringAsFixed(2)} ($mode)${note.isNotEmpty ? ' • $note' : ''}',
+    );
   }
 
   Future<String?> getKv(String key) async {
@@ -936,7 +1112,7 @@ class KhataOfflineDb {
     }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
   }
 
-  Future<String> exportJsonBackup() async {
+  Future<String> buildJsonBackupPayload() async {
     final database = await db;
     final biz = await database.query('businesses');
     final prods = await database.query('products');
@@ -944,9 +1120,16 @@ class KhataOfflineDb {
     final invoices = await database.query('invoices');
     final expenses = await database.query('expenses');
     final pos = await database.query('purchase_orders');
-    final payload = jsonEncode({
+    final offers = await database.query('offers');
+    final staffMembers = await database.query('staff_members');
+    final staffAttendance = await database.query('staff_attendance');
+    final bankAccounts = await database.query('bank_accounts');
+    final bankTxs = await database.query('bank_transactions');
+    final dayClosings = await database.query('day_closings');
+    final kv = await database.query('kv_settings');
+    return jsonEncode({
       'app': 'KhataOne',
-      'version': 2,
+      'version': 3,
       'exportedAt': DateTime.now().toIso8601String(),
       'businesses': biz,
       'products': prods,
@@ -954,15 +1137,33 @@ class KhataOfflineDb {
       'invoices': invoices,
       'expenses': expenses,
       'purchase_orders': pos,
+      'offers': offers,
+      'staff_members': staffMembers,
+      'staff_attendance': staffAttendance,
+      'bank_accounts': bankAccounts,
+      'bank_transactions': bankTxs,
+      'day_closings': dayClosings,
+      'kv_settings': kv,
     });
+  }
+
+  Future<String> exportJsonBackup({bool saveInBackupFolder = false}) async {
+    final payload = await buildJsonBackupPayload();
     final dir = await getApplicationDocumentsDirectory();
+    final targetDir = saveInBackupFolder
+        ? Directory(p.join(dir.path, 'khataone_backups'))
+        : dir;
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
     final outFile = File(
       p.join(
-        dir.path,
+        targetDir.path,
         'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.json',
       ),
     );
     await outFile.writeAsString(payload);
+    await setKv('last_backup_at', '${DateTime.now().millisecondsSinceEpoch}');
     return outFile.path;
   }
 
@@ -1346,7 +1547,26 @@ class KhataOfflineDb {
 
   Future<void> deleteOffer(String offerId) async {
     final database = await db;
-    await database.delete('offers', where: 'id = ?', whereArgs: [offerId]);
+    final rows = await database.query(
+      'offers',
+      where: 'id = ?',
+      whereArgs: [offerId],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': row['business_id'],
+        'entity_type': 'offer',
+        'entity_id': offerId,
+        'title': row['title'],
+        'subtitle': '${row['discount_pct']}% OFF',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('offers', where: 'id = ?', whereArgs: [offerId]);
+    });
   }
 
   String _hashPin(String pin) => native.hashPin(pin);
@@ -1387,6 +1607,11 @@ class KhataOfflineDb {
       'pin_hash': _hashPin(rawPin.trim()),
       'is_active': 1,
     });
+    await logActivity(
+      businessId: businessId,
+      category: 'staff',
+      title: 'Added counter PIN for $name ($role)',
+    );
   }
 
   Future<void> deleteStaffPin(String id) async {
@@ -1402,6 +1627,19 @@ class KhataOfflineDb {
     final pins = await loadStaffPins(businessId);
     for (final p in pins) {
       if (p.isActive && p.pinHash == h) return p;
+    }
+    final staff = await loadStaffMembers(businessId);
+    for (final m in staff) {
+      if (m.isActive && m.pinHash.isNotEmpty && m.pinHash == h) {
+        return StaffPinEntry(
+          id: m.id,
+          businessId: m.businessId,
+          name: m.name,
+          role: m.role,
+          pinHash: m.pinHash,
+          isActive: m.isActive,
+        );
+      }
     }
     return null;
   }
@@ -1421,12 +1659,23 @@ class KhataOfflineDb {
         'invoices',
         'expenses',
         'purchase_orders',
+        'offers',
+        'staff_members',
+        'staff_attendance',
+        'bank_accounts',
+        'bank_transactions',
+        'day_closings',
+        'kv_settings',
       ]) {
         final rows = decoded[table] as List<dynamic>?;
         if (rows == null) continue;
         await txn.delete(table);
         for (final row in rows) {
-          await txn.insert(table, Map<String, Object?>.from(row as Map));
+          await txn.insert(
+            table,
+            Map<String, Object?>.from(row as Map),
+            conflictAlgorithm: sqf.ConflictAlgorithm.replace,
+          );
           restoredRows++;
         }
       }
@@ -1601,8 +1850,831 @@ class KhataOfflineDb {
         'khataone_backup_${DateTime.now().millisecondsSinceEpoch}.khataone',
       );
       final written = native.exportZstdBackup(dbPath, outPath);
-      if (written != null && written > 0) return outPath;
+      if (written != null && written > 0) {
+        await setKv(
+          'last_backup_at',
+          '${DateTime.now().millisecondsSinceEpoch}',
+        );
+        return outPath;
+      }
     }
-    return exportJsonBackup();
+    return exportJsonBackup(saveInBackupFolder: true);
+  }
+
+  // --- Phase 4: Activity Log, Recycle Bin, Staff & Attendance, Cash & Bank, Day Closings & Sync ---
+
+  Future<void> logActivity({
+    required String businessId,
+    required String category,
+    required String title,
+    String detail = '',
+    String actor = 'Owner',
+  }) async {
+    try {
+      final database = await db;
+      await database.insert('activity_logs', {
+        'id': _uuid.v4(),
+        'business_id': businessId,
+        'category': category,
+        'title': title,
+        'detail': detail,
+        'actor': actor,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+    } catch (_) {
+      // Never block primary transaction if audit log fails.
+    }
+  }
+
+  Future<List<ActivityLogEntry>> loadActivityLogs(
+    String businessId, {
+    int limit = 250,
+  }) async {
+    final database = await db;
+    final rows = await database.query(
+      'activity_logs',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+    return rows
+        .map(
+          (r) => ActivityLogEntry(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            category: r['category'] as String,
+            title: r['title'] as String,
+            detail: r['detail'] as String,
+            actor: r['actor'] as String,
+            createdAt: r['created_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> clearActivityLogs(String businessId) async {
+    final database = await db;
+    await database.delete(
+      'activity_logs',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+    );
+  }
+
+  Future<String> exportActivityLogsCsv(String businessId) async {
+    final logs = await loadActivityLogs(businessId, limit: 1000);
+    final buf = StringBuffer('timestamp,category,actor,title,detail\n');
+    for (final l in logs) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(l.createdAt)
+          .toIso8601String();
+      buf.writeln(
+        '$dt,${l.category},${l.actor.replaceAll(',', ' ')},${l.title.replaceAll(',', ' ')},${l.detail.replaceAll(',', ' ')}',
+      );
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_activity_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
+    await outFile.writeAsString(buf.toString());
+    return outFile.path;
+  }
+
+  Future<List<RecycleBinEntry>> loadRecycleBin(String businessId) async {
+    final database = await db;
+    final rows = await database.query(
+      'recycle_bin',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'deleted_at DESC',
+    );
+    return rows
+        .map(
+          (r) => RecycleBinEntry(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            entityType: r['entity_type'] as String,
+            entityId: r['entity_id'] as String,
+            title: r['title'] as String,
+            subtitle: r['subtitle'] as String,
+            payloadJson: r['payload_json'] as String,
+            deletedAt: r['deleted_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> deleteParty(String id) async {
+    final database = await db;
+    final rows = await database.query(
+      'parties',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    final bizId = row['business_id'] as String;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': bizId,
+        'entity_type': 'party',
+        'entity_id': id,
+        'title': row['name'],
+        'subtitle': '${row['kind']} • Balance ${row['balance']}',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('parties', where: 'id = ?', whereArgs: [id]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'khata',
+      title: 'Moved party to Recycle bin: ${row['name']}',
+    );
+  }
+
+  Future<void> deleteInvoice(String id) async {
+    final database = await db;
+    final rows = await database.query(
+      'invoices',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    final bizId = row['business_id'] as String;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': bizId,
+        'entity_type': 'invoice',
+        'entity_id': id,
+        'title': '${row['bill_no']} (${row['party_name']})',
+        'subtitle': '${row['doc_type']} • ${row['grand_total']}',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('invoices', where: 'id = ?', whereArgs: [id]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'sales',
+      title: 'Moved ${row['bill_no']} to Recycle bin',
+    );
+  }
+
+  Future<void> deleteExpense(String id) async {
+    final database = await db;
+    final rows = await database.query(
+      'expenses',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    final bizId = row['business_id'] as String;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': bizId,
+        'entity_type': 'expense',
+        'entity_id': id,
+        'title': row['category'],
+        'subtitle': '${row['amount']} (${row['mode']})',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('expenses', where: 'id = ?', whereArgs: [id]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'books',
+      title: 'Moved expense to Recycle bin: ${row['category']}',
+    );
+  }
+
+  Future<String?> restoreFromRecycleBin(String binId) async {
+    final database = await db;
+    final rows = await database.query(
+      'recycle_bin',
+      where: 'id = ?',
+      whereArgs: [binId],
+    );
+    if (rows.isEmpty) return null;
+    final entry = rows.first;
+    final entityType = entry['entity_type'] as String;
+    final bizId = entry['business_id'] as String;
+    final payload = Map<String, Object?>.from(
+      jsonDecode(entry['payload_json'] as String) as Map,
+    );
+    final table = switch (entityType) {
+      'product' => 'products',
+      'party' => 'parties',
+      'invoice' => 'invoices',
+      'expense' => 'expenses',
+      'offer' => 'offers',
+      'staff' => 'staff_members',
+      _ => '',
+    };
+    if (table.isEmpty) return null;
+
+    await database.transaction((txn) async {
+      await txn.insert(
+        table,
+        payload,
+        conflictAlgorithm: sqf.ConflictAlgorithm.replace,
+      );
+      await txn.delete('recycle_bin', where: 'id = ?', whereArgs: [binId]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'settings',
+      title: 'Restored ${entry['title']} from Recycle bin',
+    );
+    return entityType;
+  }
+
+  Future<void> purgeFromRecycleBin(String binId) async {
+    final database = await db;
+    await database.delete('recycle_bin', where: 'id = ?', whereArgs: [binId]);
+  }
+
+  Future<void> emptyRecycleBin(String businessId) async {
+    final database = await db;
+    await database.delete(
+      'recycle_bin',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+    );
+    await logActivity(
+      businessId: businessId,
+      category: 'settings',
+      title: 'Emptied Recycle bin',
+    );
+  }
+
+  Future<List<StaffMember>> loadStaffMembers(String businessId) async {
+    final database = await db;
+    final rows = await database.query(
+      'staff_members',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows
+        .map(
+          (r) => StaffMember(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            name: r['name'] as String,
+            phone: r['phone'] as String,
+            role: r['role'] as String,
+            salaryType: r['salary_type'] as String,
+            salaryAmount: (r['salary_amount'] as num).toDouble(),
+            pinHash: r['pin_hash'] as String,
+            isActive: (r['is_active'] as int) == 1,
+            joinedAt: r['joined_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> saveStaffMember(StaffMember member, {String? newRawPin}) async {
+    final database = await db;
+    final isNew = member.id.isEmpty;
+    final id = isNew ? _uuid.v4() : member.id;
+    final pinHash = (newRawPin != null && newRawPin.trim().isNotEmpty)
+        ? _hashPin(newRawPin.trim())
+        : member.pinHash;
+
+    await database.insert('staff_members', {
+      'id': id,
+      'business_id': member.businessId,
+      'name': member.name,
+      'phone': member.phone,
+      'role': member.role,
+      'salary_type': member.salaryType,
+      'salary_amount': member.salaryAmount,
+      'pin_hash': pinHash,
+      'is_active': member.isActive ? 1 : 0,
+      'joined_at': member.joinedAt,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
+
+    await logActivity(
+      businessId: member.businessId,
+      category: 'staff',
+      title: isNew
+          ? 'Added staff member: ${member.name}'
+          : 'Updated staff member: ${member.name}',
+      detail:
+          '${member.role} • Salary ${member.salaryAmount.toStringAsFixed(0)}/${member.salaryType}',
+    );
+  }
+
+  Future<void> deleteStaffMember(String id) async {
+    final database = await db;
+    final rows = await database.query(
+      'staff_members',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    final bizId = row['business_id'] as String;
+    await database.transaction((txn) async {
+      await txn.insert('recycle_bin', {
+        'id': _uuid.v4(),
+        'business_id': bizId,
+        'entity_type': 'staff',
+        'entity_id': id,
+        'title': row['name'],
+        'subtitle': '${row['role']} • ${row['phone']}',
+        'payload_json': jsonEncode(row),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.delete('staff_members', where: 'id = ?', whereArgs: [id]);
+    });
+    await logActivity(
+      businessId: bizId,
+      category: 'staff',
+      title: 'Moved staff to Recycle bin: ${row['name']}',
+    );
+  }
+
+  Future<List<StaffAttendanceRecord>> loadAttendanceForDate(
+    String businessId,
+    String dateKey,
+  ) async {
+    final database = await db;
+    final rows = await database.query(
+      'staff_attendance',
+      where: 'business_id = ? AND date_key = ?',
+      whereArgs: [businessId, dateKey],
+    );
+    return rows
+        .map(
+          (r) => StaffAttendanceRecord(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            staffId: r['staff_id'] as String,
+            dateKey: r['date_key'] as String,
+            status: r['status'] as String,
+            note: r['note'] as String,
+            updatedAt: r['updated_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<StaffAttendanceRecord>> loadAttendanceForMonth(
+    String businessId,
+    String monthPrefix,
+  ) async {
+    final database = await db;
+    final rows = await database.query(
+      'staff_attendance',
+      where: 'business_id = ? AND date_key LIKE ?',
+      whereArgs: [businessId, '$monthPrefix%'],
+    );
+    return rows
+        .map(
+          (r) => StaffAttendanceRecord(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            staffId: r['staff_id'] as String,
+            dateKey: r['date_key'] as String,
+            status: r['status'] as String,
+            note: r['note'] as String,
+            updatedAt: r['updated_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> markStaffAttendance({
+    required String businessId,
+    required String staffId,
+    required String dateKey,
+    required String status,
+    String note = '',
+  }) async {
+    final database = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existing = await database.query(
+      'staff_attendance',
+      where: 'staff_id = ? AND date_key = ?',
+      whereArgs: [staffId, dateKey],
+      limit: 1,
+    );
+    final id = existing.isNotEmpty
+        ? existing.first['id'] as String
+        : _uuid.v4();
+    await database.insert('staff_attendance', {
+      'id': id,
+      'business_id': businessId,
+      'staff_id': staffId,
+      'date_key': dateKey,
+      'status': status,
+      'note': note,
+      'updated_at': now,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
+  }
+
+  Future<List<DayClosingRecord>> loadDayClosings(String businessId) async {
+    final database = await db;
+    final rows = await database.query(
+      'day_closings',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'created_at DESC',
+    );
+    return rows
+        .map(
+          (r) => DayClosingRecord(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            closingDate: r['closing_date'] as String,
+            openingCash: (r['opening_cash'] as num).toDouble(),
+            expectedCash: (r['expected_cash'] as num).toDouble(),
+            countedCash: (r['counted_cash'] as num).toDouble(),
+            difference: (r['difference'] as num).toDouble(),
+            createdAt: r['created_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> saveDayClosing({
+    required String businessId,
+    required String closingDate,
+    double openingCash = 0,
+    required double expectedCash,
+    required double countedCash,
+  }) async {
+    final database = await db;
+    final diff = ((countedCash - expectedCash) * 100).roundToDouble() / 100;
+    await database.insert('day_closings', {
+      'id': _uuid.v4(),
+      'business_id': businessId,
+      'closing_date': closingDate,
+      'opening_cash': openingCash,
+      'expected_cash': expectedCash,
+      'counted_cash': countedCash,
+      'difference': diff,
+      'created_at': DateTime.now().millisecondsSinceEpoch,
+    });
+    await logActivity(
+      businessId: businessId,
+      category: 'books',
+      title: 'Closed Day ($closingDate)',
+      detail:
+          'Counted ${countedCash.toStringAsFixed(2)} • Diff ${diff.toStringAsFixed(2)}',
+    );
+  }
+
+  Future<List<BankAccount>> loadBankAccounts(String businessId) async {
+    final database = await db;
+    var rows = await database.query(
+      'bank_accounts',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'created_at ASC',
+    );
+    if (rows.isEmpty) {
+      await database.insert('bank_accounts', {
+        'id': _uuid.v4(),
+        'business_id': businessId,
+        'name': 'Cash in Hand',
+        'kind': 'cash',
+        'account_no': '',
+        'ifsc': '',
+        'opening_balance': 0.0,
+        'current_balance': 0.0,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      rows = await database.query(
+        'bank_accounts',
+        where: 'business_id = ?',
+        whereArgs: [businessId],
+        orderBy: 'created_at ASC',
+      );
+    }
+    return rows
+        .map(
+          (r) => BankAccount(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            name: r['name'] as String,
+            kind: r['kind'] as String,
+            accountNo: r['account_no'] as String,
+            ifsc: r['ifsc'] as String,
+            openingBalance: (r['opening_balance'] as num).toDouble(),
+            currentBalance: (r['current_balance'] as num).toDouble(),
+            createdAt: r['created_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> saveBankAccount(BankAccount acc) async {
+    final database = await db;
+    final isNew = acc.id.isEmpty;
+    final id = isNew ? _uuid.v4() : acc.id;
+    await database.insert('bank_accounts', {
+      'id': id,
+      'business_id': acc.businessId,
+      'name': acc.name,
+      'kind': acc.kind,
+      'account_no': acc.accountNo,
+      'ifsc': acc.ifsc,
+      'opening_balance': acc.openingBalance,
+      'current_balance': isNew ? acc.openingBalance : acc.currentBalance,
+      'created_at': acc.createdAt,
+    }, conflictAlgorithm: sqf.ConflictAlgorithm.replace);
+    await logActivity(
+      businessId: acc.businessId,
+      category: 'books',
+      title: isNew
+          ? 'Added ${acc.kind.toUpperCase()} account: ${acc.name}'
+          : 'Updated account: ${acc.name}',
+    );
+  }
+
+  Future<List<BankTransaction>> loadBankTransactions(String businessId) async {
+    final database = await db;
+    final rows = await database.query(
+      'bank_transactions',
+      where: 'business_id = ?',
+      whereArgs: [businessId],
+      orderBy: 'created_at DESC',
+      limit: 200,
+    );
+    return rows
+        .map(
+          (r) => BankTransaction(
+            id: r['id'] as String,
+            businessId: r['business_id'] as String,
+            accountId: r['account_id'] as String,
+            txType: r['tx_type'] as String,
+            amount: (r['amount'] as num).toDouble(),
+            mode: r['mode'] as String,
+            note: r['note'] as String,
+            createdAt: r['created_at'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> recordBankTransaction({
+    required String businessId,
+    required String accountId,
+    required String txType, // 'in' | 'out'
+    required double amount,
+    required String mode,
+    String note = '',
+  }) async {
+    final database = await db;
+    final delta = txType == 'in' ? amount : -amount;
+    await database.transaction((txn) async {
+      await txn.insert('bank_transactions', {
+        'id': _uuid.v4(),
+        'business_id': businessId,
+        'account_id': accountId,
+        'tx_type': txType,
+        'amount': amount,
+        'mode': mode,
+        'note': note,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.rawUpdate(
+        'UPDATE bank_accounts SET current_balance = current_balance + ? WHERE id = ?',
+        [delta, accountId],
+      );
+    });
+    await logActivity(
+      businessId: businessId,
+      category: 'books',
+      title: 'Bank/Cash ${txType.toUpperCase()} ${amount.toStringAsFixed(2)}',
+      detail: note.isNotEmpty ? note : mode,
+    );
+  }
+
+  Future<void> transferBetweenAccounts({
+    required String businessId,
+    required String fromAccountId,
+    required String toAccountId,
+    required double amount,
+    String note = '',
+  }) async {
+    if (fromAccountId == toAccountId || amount <= 0) return;
+    final database = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await database.transaction((txn) async {
+      await txn.insert('bank_transactions', {
+        'id': _uuid.v4(),
+        'business_id': businessId,
+        'account_id': fromAccountId,
+        'tx_type': 'transfer_out',
+        'amount': amount,
+        'mode': 'transfer',
+        'note': note.isEmpty ? 'Contra transfer out' : note,
+        'created_at': now,
+      });
+      await txn.insert('bank_transactions', {
+        'id': _uuid.v4(),
+        'business_id': businessId,
+        'account_id': toAccountId,
+        'tx_type': 'transfer_in',
+        'amount': amount,
+        'mode': 'transfer',
+        'note': note.isEmpty ? 'Contra transfer in' : note,
+        'created_at': now + 1,
+      });
+      await txn.rawUpdate(
+        'UPDATE bank_accounts SET current_balance = current_balance - ? WHERE id = ?',
+        [amount, fromAccountId],
+      );
+      await txn.rawUpdate(
+        'UPDATE bank_accounts SET current_balance = current_balance + ? WHERE id = ?',
+        [amount, toAccountId],
+      );
+    });
+    await logActivity(
+      businessId: businessId,
+      category: 'books',
+      title: 'Account contra transfer ${amount.toStringAsFixed(2)}',
+      detail: note,
+    );
+  }
+
+  Future<void> awardLoyaltyPoints(String partyId, int deltaPoints) async {
+    final database = await db;
+    await database.rawUpdate(
+      'UPDATE parties SET loyalty_points = MAX(0, loyalty_points + ?) WHERE id = ?',
+      [deltaPoints, partyId],
+    );
+  }
+
+  Future<String> exportInvoicesCsv(String businessId) async {
+    final invoices = await loadInvoices(businessId);
+    final buf = StringBuffer(
+      'bill_no,doc_type,date,party,subtotal,discount,tax,round_off,grand_total,paid,due,status,mode\n',
+    );
+    for (final i in invoices) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(i.createdAt)
+          .toIso8601String();
+      final party = i.partyName.replaceAll(',', ' ');
+      buf.writeln(
+        '${i.billNo},${i.docType},$dt,$party,${i.subtotal},${i.discountTotal},${i.taxTotal},${i.roundOff},${i.grandTotal},${i.paidAmount},${i.dueAmount},${i.status},${i.paymentModes}',
+      );
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_invoices_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
+    await outFile.writeAsString(buf.toString());
+    return outFile.path;
+  }
+
+  Future<String> exportPartiesCsv(String businessId) async {
+    final parties = await loadParties(businessId);
+    final buf = StringBuffer(
+      'kind,name,phone,gstin,address,credit_limit,balance,loyalty_points\n',
+    );
+    for (final pt in parties) {
+      buf.writeln(
+        '${pt.kind},${pt.name.replaceAll(',', ' ')},${pt.phone},${pt.gstin},${pt.address.replaceAll(',', ' ')},${pt.creditLimit},${pt.balance},${pt.loyaltyPoints}',
+      );
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_parties_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
+    await outFile.writeAsString(buf.toString());
+    return outFile.path;
+  }
+
+  Future<String> exportExpensesCsv(String businessId) async {
+    final expenses = await loadExpenses(businessId);
+    final buf = StringBuffer('date,category,amount,mode,note\n');
+    for (final e in expenses) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(e.createdAt)
+          .toIso8601String();
+      buf.writeln(
+        '$dt,${e.category.replaceAll(',', ' ')},${e.amount},${e.mode},${e.note.replaceAll(',', ' ')}',
+      );
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_expenses_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
+    await outFile.writeAsString(buf.toString());
+    return outFile.path;
+  }
+
+  Future<String> exportPurchaseOrdersCsv(String businessId) async {
+    final pos = await loadPurchaseOrders(businessId);
+    final buf = StringBuffer(
+      'po_number,date,supplier,status,items_count,total_amount,paid_amount\n',
+    );
+    for (final po in pos) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(po.createdAt)
+          .toIso8601String();
+      buf.writeln(
+        '${po.poNumber},$dt,${po.supplierName.replaceAll(',', ' ')},${po.status},${po.items.length},${po.totalAmount},${po.paidAmount}',
+      );
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final outFile = File(
+      p.join(
+        dir.path,
+        'khataone_purchase_orders_${DateTime.now().millisecondsSinceEpoch}.csv',
+      ),
+    );
+    await outFile.writeAsString(buf.toString());
+    return outFile.path;
+  }
+
+  /// Merges records from another device without wiping existing shops or records.
+  Future<int> mergeJsonSyncPayload(String jsonStr) async {
+    final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+    if (decoded['app'] != 'KhataOne') {
+      throw const FormatException('Not a valid KhataOne sync package');
+    }
+    final database = await db;
+    int mergedRows = 0;
+    await database.transaction((txn) async {
+      for (final table in [
+        'businesses',
+        'products',
+        'parties',
+        'invoices',
+        'expenses',
+        'purchase_orders',
+        'offers',
+        'staff_members',
+        'staff_attendance',
+        'bank_accounts',
+        'bank_transactions',
+        'day_closings',
+      ]) {
+        final rows = decoded[table] as List<dynamic>?;
+        if (rows == null) continue;
+        for (final row in rows) {
+          await txn.insert(
+            table,
+            Map<String, Object?>.from(row as Map),
+            conflictAlgorithm: sqf.ConflictAlgorithm.replace,
+          );
+          mergedRows++;
+        }
+      }
+    });
+    return mergedRows;
+  }
+
+  Future<List<File>> listLocalBackupFiles() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final backupDir = Directory(p.join(dir.path, 'khataone_backups'));
+    final files = <File>[];
+    if (await backupDir.exists()) {
+      for (final entity in backupDir.listSync()) {
+        if (entity is File &&
+            (entity.path.endsWith('.json') ||
+                entity.path.endsWith('.khataone'))) {
+          files.add(entity);
+        }
+      }
+    }
+    for (final entity in dir.listSync()) {
+      if (entity is File &&
+          entity.path.contains('khataone_backup_') &&
+          (entity.path.endsWith('.json') ||
+              entity.path.endsWith('.khataone'))) {
+        files.add(entity);
+      }
+    }
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return files;
+  }
+
+  Future<int> getDatabaseFileSizeBytes() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final f = File(p.join(dir.path, 'khataone.db'));
+    if (!await f.exists()) return 0;
+    return f.length();
   }
 }
