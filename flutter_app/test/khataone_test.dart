@@ -92,35 +92,57 @@ void main() {
     expect(grocery.first.items.first.unit, 'kg');
   });
 
-  test(
-    'All 30 invoice look themes and 7 layouts generate valid PDF bytes',
-    () async {
-      expect(invoiceLookThemes.length, 30);
-      expect(InvoiceLayoutStyle.values.length, 7);
+  test('All 38 invoice look themes, custom hex colours, A5 & Parcel Kit generate valid PDF bytes', () async {
+    expect(invoiceLookThemes.length, 38);
+    expect(InvoiceLayoutStyle.values.length, 7);
 
-      const biz = BusinessProfile(
-        id: 'b1',
-        name: 'KhataOne Demo Mart',
-        gstin: '27AAAAA0000A1Z5',
-        upiId: 'shop@upi',
+    expect(
+      InvoiceTemplateConfig.parseHexColor('#4953CF'),
+      const Color(0xFF4953CF),
+    );
+    expect(InvoiceTemplateConfig.parseHexColor('badhex'), isNull);
+
+    const biz = BusinessProfile(
+      id: 'b1',
+      name: 'KhataOne Demo Mart',
+      gstin: '27AAAAA0000A1Z5',
+      upiId: 'shop@upi',
+    );
+    final inv = buildSamplePreviewInvoice(biz);
+
+    for (final layout in InvoiceLayoutStyle.values) {
+      final cfg = InvoiceTemplateConfig(
+        layout: layout,
+        lookId: 'traditional',
+        paperSize: layout.isThermal ? '80mm' : 'a5',
+        customColorValue: const Color(0xFF4953CF).toARGB32(),
       );
-      final inv = buildSamplePreviewInvoice(biz);
+      final decoded = InvoiceTemplateConfig.fromJson(cfg.toJson());
+      expect(decoded.layout, layout);
+      expect(decoded.lookId, 'traditional');
+      expect(decoded.customColorValue, const Color(0xFF4953CF).toARGB32());
 
-      for (final layout in InvoiceLayoutStyle.values) {
-        final cfg = InvoiceTemplateConfig(layout: layout, lookId: 'botanical');
-        final decoded = InvoiceTemplateConfig.fromJson(cfg.toJson());
-        expect(decoded.layout, layout);
-        expect(decoded.lookId, 'botanical');
+      final pdfBytes = await InvoicePdfBuilder.buildPdf(
+        biz: biz,
+        inv: inv,
+        cfg: cfg,
+      );
+      expect(pdfBytes.length, greaterThan(500));
+    }
 
-        final pdfBytes = await InvoicePdfBuilder.buildPdf(
-          biz: biz,
-          inv: inv,
-          cfg: cfg,
-        );
-        expect(pdfBytes.length, greaterThan(500));
-      }
-    },
-  );
+    final bwCfg = InvoiceTemplateConfig(
+      lookId: 'black_white',
+      customColorValue: const Color(0xFF4953CF).toARGB32(),
+    );
+    expect(bwCfg.effectivePrimary, const Color(0xFF111827));
+
+    final parcelBytes = await InvoicePdfBuilder.buildParcelKitPdf(
+      biz: biz,
+      inv: inv,
+      note: 'Handle carefully',
+    );
+    expect(parcelBytes.length, greaterThan(500));
+  });
 
   test('Manage hub & BusinessProfile extra fields round-trip JSON cleanly', () {
     const biz = BusinessProfile(

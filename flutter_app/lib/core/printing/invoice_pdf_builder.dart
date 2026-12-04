@@ -194,6 +194,242 @@ class InvoicePdfBuilder {
     );
   }
 
+  /// Generates a 100% offline A5 Shipping & Parcel Kit Packing Slip PDF.
+  static Future<Uint8List> buildParcelKitPdf({
+    required BusinessProfile biz,
+    required InvoiceRecord inv,
+    PartyAccount? party,
+    String note = '',
+  }) async {
+    final doc = pw.Document();
+    final sym = _pdfSymbol(biz);
+    final dtStr = DateFormat('dd MMM yyyy, hh:mm a')
+        .format(DateTime.fromMillisecondsSinceEpoch(inv.createdAt));
+    final totalQty = inv.items.fold(0.0, (s, e) => s + e.qty);
+    final qtyLabel = totalQty % 1 == 0
+        ? totalQty.toInt().toString()
+        : totalQty.toStringAsFixed(1);
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a5,
+        margin: const pw.EdgeInsets.all(18),
+        build: (_) => pw.Container(
+          padding: const pw.EdgeInsets.all(14),
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.black, width: 1.5),
+            borderRadius: pw.BorderRadius.circular(6),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'PARCEL PACKING SLIP',
+                        style: pw.TextStyle(
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.Text(
+                        'Bill No: ${inv.billNo} • $dtStr',
+                        style: const pw.TextStyle(
+                          fontSize: 9,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: inv.dueAmount > 0
+                          ? PdfColors.black
+                          : PdfColors.grey200,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.Text(
+                      inv.dueAmount > 0
+                          ? 'COD $sym${inv.dueAmount.toStringAsFixed(2)}'
+                          : 'PREPAID',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                        color: inv.dueAmount > 0
+                            ? PdfColors.white
+                            : PdfColors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              pw.Divider(thickness: 1.2),
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'SHIP TO (RECEIVER):',
+                          style: pw.TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColors.grey700,
+                          ),
+                        ),
+                        pw.SizedBox(height: 3),
+                        pw.Text(
+                          inv.partyName,
+                          style: pw.TextStyle(
+                            fontSize: 13,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        if (party != null && party.phone.isNotEmpty)
+                          pw.Text(
+                            'Ph: ${party.phone}',
+                            style: const pw.TextStyle(fontSize: 10),
+                          ),
+                        if (party != null && party.address.isNotEmpty)
+                          pw.Text(
+                            party.address,
+                            style: const pw.TextStyle(fontSize: 9.5),
+                          ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 12),
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data:
+                        'BILL:${inv.billNo}|AMT:${inv.grandTotal.toStringAsFixed(2)}',
+                    width: 64,
+                    height: 64,
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 10),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.grey100,
+                  borderRadius: pw.BorderRadius.circular(4),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'CONTENTS (${inv.items.length} items • Total Qty: $qtyLabel)',
+                      style: pw.TextStyle(
+                        fontSize: 9,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    for (final it in inv.items.take(8))
+                      pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Expanded(
+                            child: pw.Text(
+                              '• ${it.name}',
+                              style: const pw.TextStyle(fontSize: 9),
+                            ),
+                          ),
+                          pw.Text(
+                            '${it.qty.toStringAsFixed(it.qty % 1 == 0 ? 0 : 1)} ${it.unit}',
+                            style: pw.TextStyle(
+                              fontSize: 9,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (inv.items.length > 8)
+                      pw.Text(
+                        '+ ${inv.items.length - 8} more items',
+                        style: const pw.TextStyle(
+                          fontSize: 8.5,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (note.trim().isNotEmpty) ...[
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'Handling Note: ${note.trim()}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ],
+              pw.Spacer(),
+              pw.Divider(thickness: 0.8),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'FROM: ${biz.name}',
+                        style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      if (biz.phone.isNotEmpty)
+                        pw.Text(
+                          'Ph: ${biz.phone}',
+                          style: const pw.TextStyle(fontSize: 8.5),
+                        ),
+                      if (biz.address.isNotEmpty)
+                        pw.Text(
+                          biz.address,
+                          style: const pw.TextStyle(fontSize: 8.5),
+                        ),
+                    ],
+                  ),
+                  pw.Text(
+                    'Value: $sym${inv.grandTotal.toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return doc.save();
+  }
+
+  static Future<void> printParcelKit({
+    required BusinessProfile biz,
+    required InvoiceRecord inv,
+    PartyAccount? party,
+    String note = '',
+  }) async {
+    await Printing.layoutPdf(
+      name: '${inv.billNo}_parcel_kit',
+      onLayout: (_) =>
+          buildParcelKitPdf(biz: biz, inv: inv, party: party, note: note),
+    );
+  }
+
   static pw.Widget _buildThermalBody(
     BusinessProfile biz,
     InvoiceRecord inv,
@@ -421,14 +657,23 @@ class InvoicePdfBuilder {
     final tint = _toPdfColor(cfg.effectiveTint);
     final layout = cfg.layout;
     final heading = _docHeading(biz, inv);
-    final isClassicBoxed = layout == InvoiceLayoutStyle.a4Classic;
+    final isClassicBoxed =
+        layout == InvoiceLayoutStyle.a4Classic ||
+        look.motif == InvoiceLookMotif.traditionalBoxed ||
+        look.motif == InvoiceLookMotif.monochrome;
     final isSolidBanner =
         layout == InvoiceLayoutStyle.a4Banner ||
         look.motif == InvoiceLookMotif.solidBanner ||
-        look.motif == InvoiceLookMotif.accentBar &&
-            layout == InvoiceLayoutStyle.a4Modern;
+        (look.motif == InvoiceLookMotif.accentBar &&
+            layout == InvoiceLayoutStyle.a4Modern);
     final isDoubleFrame = look.motif == InvoiceLookMotif.doubleFrame;
-    final isPillHeader = look.motif == InvoiceLookMotif.pillHeader;
+    final isPillHeader =
+        look.motif == InvoiceLookMotif.pillHeader ||
+        look.motif == InvoiceLookMotif.shopBill;
+    final isGridTable =
+        isClassicBoxed ||
+        look.motif == InvoiceLookMotif.grid ||
+        look.motif == InvoiceLookMotif.checker;
     final scale = isA5 ? 0.85 : 1.0;
 
     final upiData = biz.upiId.isNotEmpty
@@ -673,19 +918,25 @@ class InvoicePdfBuilder {
             ),
           );
 
-    final metaSection = layout == InvoiceLayoutStyle.a4Framed
+    final metaSection =
+        (layout == InvoiceLayoutStyle.a4Framed ||
+            look.motif == InvoiceLookMotif.compactTwoCol ||
+            look.motif == InvoiceLookMotif.traditionalBoxed)
         ? pw.Container(
             margin: const pw.EdgeInsets.only(top: 9),
             decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: PdfColors.grey400, width: 0.8),
-              borderRadius: pw.BorderRadius.circular(4),
+              border: pw.Border.all(
+                color: isGridTable ? PdfColors.grey800 : PdfColors.grey400,
+                width: isGridTable ? 0.9 : 0.8,
+              ),
+              borderRadius: pw.BorderRadius.circular(isGridTable ? 0 : 4),
             ),
             child: pw.Row(
               children: [
                 _metaCell('BILL TO', inv.partyName),
                 _metaCell('INVOICE NO', inv.billNo),
                 _metaCell('STATUS', inv.status.toUpperCase()),
-                _metaCell('PAYMENT', inv.paymentModes.toUpperCase()),
+                _metaCell('PAYMENT', formatPaymentLabel(inv.paymentModes)),
               ],
             ),
           )
@@ -790,8 +1041,8 @@ class InvoicePdfBuilder {
           vertical: isA5 ? 4 : 6,
         ),
         border: pw.TableBorder.all(
-          color: isClassicBoxed ? PdfColors.grey800 : PdfColors.grey300,
-          width: isClassicBoxed ? 0.8 : 0.5,
+          color: isGridTable ? PdfColors.grey800 : PdfColors.grey300,
+          width: isGridTable ? 0.8 : 0.5,
         ),
         cellAlignments: {
           0: pw.Alignment.center,

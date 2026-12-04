@@ -54,6 +54,12 @@ enum InvoiceLayoutStyle {
 
 enum InvoiceLookMotif {
   clean,
+  classicHeader,
+  grid,
+  compactTwoCol,
+  traditionalBoxed,
+  shopBill,
+  monochrome,
   accentBar,
   doubleFrame,
   solidBanner,
@@ -82,10 +88,30 @@ class InvoiceLookTheme {
     required this.tint,
     required this.motif,
   });
+
+  bool get isMonochrome => motif == InvoiceLookMotif.monochrome;
 }
 
-/// All 30 Khazana `it_look_*` invoice visual themes.
+/// Curated Khazana invoice visual themes (10 core A4/A5 layouts + 28 boutique/styled looks = 38 total, all unlocked).
 const List<InvoiceLookTheme> invoiceLookThemes = [
+  InvoiceLookTheme(
+    id: 'modern',
+    name: 'Modern',
+    category: 'Modern',
+    primary: Color(0xFF4953CF),
+    accent: Color(0xFF6E79F5),
+    tint: Color(0xFFEEF0FE),
+    motif: InvoiceLookMotif.solidBanner,
+  ),
+  InvoiceLookTheme(
+    id: 'classic',
+    name: 'Classic',
+    category: 'Classic',
+    primary: Color(0xFF334155),
+    accent: Color(0xFF64748B),
+    tint: Color(0xFFF1F5F9),
+    motif: InvoiceLookMotif.classicHeader,
+  ),
   InvoiceLookTheme(
     id: 'minimal',
     name: 'Minimal',
@@ -96,13 +122,67 @@ const List<InvoiceLookTheme> invoiceLookThemes = [
     motif: InvoiceLookMotif.clean,
   ),
   InvoiceLookTheme(
-    id: 'modern',
-    name: 'Modern',
+    id: 'grid',
+    name: 'Grid',
+    category: 'Classic',
+    primary: Color(0xFF4953CF),
+    accent: Color(0xFF6E79F5),
+    tint: Color(0xFFEEF0FE),
+    motif: InvoiceLookMotif.grid,
+  ),
+  InvoiceLookTheme(
+    id: 'freelance',
+    name: 'Freelance',
+    category: 'Modern',
+    primary: Color(0xFF2563EB),
+    accent: Color(0xFF60A5FA),
+    tint: Color(0xFFEFF6FF),
+    motif: InvoiceLookMotif.accentBar,
+  ),
+  InvoiceLookTheme(
+    id: 'compact',
+    name: 'Compact',
+    category: 'Classic',
+    primary: Color(0xFF0F766E),
+    accent: Color(0xFF14B8A6),
+    tint: Color(0xFFECFEFF),
+    motif: InvoiceLookMotif.compactTwoCol,
+  ),
+  InvoiceLookTheme(
+    id: 'traditional',
+    name: 'Traditional',
+    category: 'Classic',
+    primary: Color(0xFF1E293B),
+    accent: Color(0xFF475569),
+    tint: Color(0xFFF8FAFC),
+    motif: InvoiceLookMotif.traditionalBoxed,
+  ),
+  InvoiceLookTheme(
+    id: 'shop_bill',
+    name: 'Shop bill',
     category: 'Modern',
     primary: Color(0xFF4953CF),
     accent: Color(0xFF6E79F5),
     tint: Color(0xFFEEF0FE),
-    motif: InvoiceLookMotif.accentBar,
+    motif: InvoiceLookMotif.shopBill,
+  ),
+  InvoiceLookTheme(
+    id: 'wholesale',
+    name: 'Wholesale',
+    category: 'Classic',
+    primary: Color(0xFF1D4ED8),
+    accent: Color(0xFF3B82F6),
+    tint: Color(0xFFEFF6FF),
+    motif: InvoiceLookMotif.grid,
+  ),
+  InvoiceLookTheme(
+    id: 'black_white',
+    name: 'Black & white',
+    category: 'Classic',
+    primary: Color(0xFF111827),
+    accent: Color(0xFF374151),
+    tint: Color(0xFFF3F4F6),
+    motif: InvoiceLookMotif.monochrome,
   ),
   InvoiceLookTheme(
     id: 'navy',
@@ -361,7 +441,7 @@ const List<InvoiceLookTheme> invoiceLookThemes = [
 InvoiceLookTheme findInvoiceLook(String? id) {
   return invoiceLookThemes.firstWhere(
     (t) => t.id == id,
-    orElse: () => invoiceLookThemes[1], // modern default
+    orElse: () => invoiceLookThemes.first, // modern default
   );
 }
 
@@ -395,16 +475,30 @@ class InvoiceTemplateConfig {
   bool get isThermalPaper =>
       paperSize == '80mm' || paperSize == '58mm' || layout.isThermal;
 
-  Color get effectivePrimary =>
-      customColorValue != null ? Color(customColorValue!) : look.primary;
+  Color get effectivePrimary => look.isMonochrome
+      ? const Color(0xFF111827)
+      : (customColorValue != null ? Color(customColorValue!) : look.primary);
 
-  Color get effectiveAccent => customColorValue != null
-      ? Color.lerp(Color(customColorValue!), Colors.white, 0.22)!
-      : look.accent;
+  Color get effectiveAccent => look.isMonochrome
+      ? const Color(0xFF374151)
+      : (customColorValue != null
+            ? Color.lerp(Color(customColorValue!), Colors.white, 0.22)!
+            : look.accent);
 
-  Color get effectiveTint => customColorValue != null
-      ? Color.lerp(Color(customColorValue!), Colors.white, 0.90)!
-      : look.tint;
+  Color get effectiveTint => look.isMonochrome
+      ? const Color(0xFFF3F4F6)
+      : (customColorValue != null
+            ? Color.lerp(Color(customColorValue!), Colors.white, 0.90)!
+            : look.tint);
+
+  /// Parses `#RRGGBB` / `RRGGBB` strings into a Flutter [Color], returning null if invalid.
+  static Color? parseHexColor(String input) {
+    final cleaned = input.trim().replaceFirst('#', '');
+    if (cleaned.length != 6) return null;
+    final parsed = int.tryParse(cleaned, radix: 16);
+    if (parsed == null) return null;
+    return Color(0xFF000000 | parsed);
+  }
 
   String get effectiveColorHex {
     final c = effectivePrimary;

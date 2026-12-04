@@ -96,87 +96,133 @@ class _InvoiceTemplatesScreenState
   }
 
   void _pickColor(InvoiceTemplateConfig cfg) {
+    final hexCtrl = TextEditingController(text: cfg.effectiveColorHex);
+    String? hexError;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Invoice Accent Colour',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              4,
+              18,
+              20 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Invoice Accent Colour',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(
-                        () => _draft = cfg.copyWith(clearCustomColor: true),
-                      );
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Reset to Theme'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final col in _presetColors)
-                    InkWell(
-                      onTap: () {
+                    TextButton(
+                      onPressed: () {
+                        setState(
+                          () => _draft = cfg.copyWith(clearCustomColor: true),
+                        );
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Reset to Theme'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final col in _presetColors)
+                      InkWell(
+                        onTap: () {
+                          setState(
+                            () => _draft = cfg.copyWith(
+                              customColorValue: col.toARGB32(),
+                            ),
+                          );
+                          Navigator.pop(ctx);
+                        },
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: col,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color:
+                                  cfg.effectivePrimary.toARGB32() ==
+                                      col.toARGB32()
+                                  ? Colors.black
+                                  : Colors.white,
+                              width: 2.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: col.withOpacity(0.32),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child:
+                              cfg.effectivePrimary.toARGB32() == col.toARGB32()
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 20,
+                                )
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: hexCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(
+                          labelText: 'Custom Hex Colour',
+                          hintText: '#4953CF',
+                          errorText: hexError,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: () {
+                        final parsed = InvoiceTemplateConfig.parseHexColor(
+                          hexCtrl.text,
+                        );
+                        if (parsed == null) {
+                          setSheet(() => hexError = 'Enter 6-digit hex');
+                          return;
+                        }
                         setState(
                           () => _draft = cfg.copyWith(
-                            customColorValue: col.toARGB32(),
+                            customColorValue: parsed.toARGB32(),
                           ),
                         );
                         Navigator.pop(ctx);
                       },
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: col,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color:
-                                cfg.effectivePrimary.toARGB32() ==
-                                    col.toARGB32()
-                                ? Colors.black
-                                : Colors.white,
-                            width: 2.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: col.withOpacity(0.32),
-                              blurRadius: 6,
-                            ),
-                          ],
-                        ),
-                        child: cfg.effectivePrimary.toARGB32() == col.toARGB32()
-                            ? const Icon(
-                                Icons.check,
-                                color: Colors.white,
-                                size: 20,
-                              )
-                            : null,
-                      ),
+                      child: const Text('Apply'),
                     ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -496,17 +542,39 @@ class _InvoiceTemplatesScreenState
                   itemBuilder: (_, idx) {
                     final t = filteredLooks[idx];
                     final selected = cfg.lookId == t.id;
+                    final thumbColor = t.isMonochrome
+                        ? null
+                        : (cfg.customColorValue != null
+                              ? Color(cfg.customColorValue!)
+                              : null);
                     return InkWell(
-                      onTap: () => setState(
-                        () => _draft = _draft!.copyWith(
+                      onTap: () => setState(() {
+                        final nextLayout = cfg.isThermalPaper
+                            ? cfg.layout
+                            : switch (t.motif) {
+                                InvoiceLookMotif.traditionalBoxed ||
+                                InvoiceLookMotif.monochrome =>
+                                  InvoiceLayoutStyle.a4Classic,
+                                InvoiceLookMotif.grid ||
+                                InvoiceLookMotif.compactTwoCol =>
+                                  InvoiceLayoutStyle.a4Framed,
+                                InvoiceLookMotif.solidBanner =>
+                                  InvoiceLayoutStyle.a4Banner,
+                                _ => InvoiceLayoutStyle.a4Modern,
+                              };
+                        _draft = _draft!.copyWith(
                           lookId: t.id,
-                          clearCustomColor: true,
-                        ),
-                      ),
+                          layout: nextLayout,
+                        );
+                      }),
                       borderRadius: BorderRadius.circular(12),
                       child: Column(
                         children: [
-                          _MiniTemplateThumbnail(look: t, selected: selected),
+                          _MiniTemplateThumbnail(
+                            look: t,
+                            selected: selected,
+                            overrideColor: thumbColor,
+                          ),
                           const SizedBox(height: 6),
                           SizedBox(
                             width: 76,
@@ -729,16 +797,42 @@ class _InvoiceTemplatesScreenState
 class _MiniTemplateThumbnail extends StatelessWidget {
   final InvoiceLookTheme look;
   final bool selected;
+  final Color? overrideColor;
 
-  const _MiniTemplateThumbnail({required this.look, required this.selected});
+  const _MiniTemplateThumbnail({
+    required this.look,
+    required this.selected,
+    this.overrideColor,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final primary = look.isMonochrome
+        ? const Color(0xFF111827)
+        : (overrideColor ?? look.primary);
+    final accent = look.isMonochrome
+        ? const Color(0xFF374151)
+        : (overrideColor != null
+              ? Color.lerp(overrideColor!, Colors.white, 0.22)!
+              : look.accent);
+    final tint = look.isMonochrome
+        ? const Color(0xFFF3F4F6)
+        : (overrideColor != null
+              ? Color.lerp(overrideColor!, Colors.white, 0.90)!
+              : look.tint);
     final isBanner =
         look.motif == InvoiceLookMotif.solidBanner ||
         look.motif == InvoiceLookMotif.accentBar;
+    final isBoxed =
+        look.motif == InvoiceLookMotif.traditionalBoxed ||
+        look.motif == InvoiceLookMotif.monochrome;
+    final isGrid =
+        isBoxed ||
+        look.motif == InvoiceLookMotif.grid ||
+        look.motif == InvoiceLookMotif.checker;
     final isDouble = look.motif == InvoiceLookMotif.doubleFrame;
-    final isChecker = look.motif == InvoiceLookMotif.checker;
+    final isMinimal = look.motif == InvoiceLookMotif.clean;
+    final borderHighlight = selected ? primary : const Color(0xFFD5D9E6);
 
     return Container(
       width: 74,
@@ -747,60 +841,112 @@ class _MiniTemplateThumbnail extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: selected ? KhataColors.brandIndigo : const Color(0xFFD5D9E6),
-          width: selected ? 2.2 : 1.0,
-        ),
+        border: Border.all(color: borderHighlight, width: selected ? 2.2 : 1.0),
         boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: KhataColors.brandIndigo.withOpacity(0.18),
-                  blurRadius: 8,
-                ),
-              ]
+            ? [BoxShadow(color: primary.withOpacity(0.18), blurRadius: 8)]
             : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: isBanner ? 16 : 9,
-            decoration: BoxDecoration(
-              color: isBanner ? look.primary : look.tint,
-              borderRadius: BorderRadius.circular(3),
-              border: isDouble
-                  ? Border(top: BorderSide(color: look.primary, width: 2))
+      child: Container(
+        decoration: isBoxed
+            ? BoxDecoration(
+                border: Border.all(color: Colors.black87, width: 0.7),
+              )
+            : null,
+        padding: isBoxed ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: isBanner ? 15 : 9,
+              decoration: BoxDecoration(
+                color: isBanner
+                    ? primary
+                    : (isMinimal || isBoxed ? Colors.transparent : tint),
+                borderRadius: BorderRadius.circular(isBoxed ? 0 : 2.5),
+                border: Border(
+                  top: isDouble
+                      ? BorderSide(color: primary, width: 2)
+                      : BorderSide.none,
+                  bottom: !isBanner
+                      ? BorderSide(
+                          color: isMinimal ? Colors.black26 : accent,
+                          width: 1.2,
+                        )
+                      : BorderSide.none,
+                ),
+              ),
+              child: isBanner
+                  ? Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(left: 3),
+                          width: 18,
+                          height: 3,
+                          color: Colors.white,
+                        ),
+                        Container(
+                          margin: const EdgeInsets.only(right: 3),
+                          width: 10,
+                          height: 3,
+                          color: Colors.white70,
+                        ),
+                      ],
+                    )
                   : null,
             ),
-          ),
-          const SizedBox(height: 5),
-          Container(height: 4, width: 32, color: const Color(0xFFD1D5DB)),
-          const SizedBox(height: 3),
-          Container(height: 3, width: 44, color: const Color(0xFFE5E7EB)),
-          const SizedBox(height: 6),
-          Container(
-            height: 6,
-            color: isChecker ? look.accent : look.primary.withOpacity(0.85),
-          ),
-          const SizedBox(height: 3),
-          Container(height: 3, color: const Color(0xFFE5E7EB)),
-          const SizedBox(height: 2),
-          Container(height: 3, color: const Color(0xFFE5E7EB)),
-          const SizedBox(height: 2),
-          Container(height: 3, color: const Color(0xFFE5E7EB)),
-          const Spacer(),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              width: 24,
-              height: 5,
-              decoration: BoxDecoration(
-                color: look.primary,
-                borderRadius: BorderRadius.circular(2),
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Container(width: 24, height: 3, color: const Color(0xFFD1D5DB)),
+                const Spacer(),
+                if (look.motif == InvoiceLookMotif.compactTwoCol)
+                  Container(
+                    width: 16,
+                    height: 3,
+                    color: const Color(0xFFD1D5DB),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Container(
+              height: 5.5,
+              color: isBoxed || isMinimal
+                  ? const Color(0xFFE5E7EB)
+                  : primary.withOpacity(0.88),
+            ),
+            Expanded(
+              child: Container(
+                decoration: isGrid
+                    ? BoxDecoration(
+                        border: Border.all(color: Colors.black26, width: 0.5),
+                      )
+                    : null,
+                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    Container(height: 2.5, color: const Color(0xFFE5E7EB)),
+                    Container(height: 2.5, color: const Color(0xFFE5E7EB)),
+                    Container(height: 2.5, color: const Color(0xFFE5E7EB)),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 3),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                width: 24,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: primary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -832,10 +978,22 @@ class LiveInvoicePaperPreview extends StatelessWidget {
         look.motif == InvoiceLookMotif.solidBanner ||
         (look.motif == InvoiceLookMotif.accentBar &&
             cfg.layout == InvoiceLayoutStyle.a4Modern);
-    final isClassic = cfg.layout == InvoiceLayoutStyle.a4Classic;
-    final isFramed = cfg.layout == InvoiceLayoutStyle.a4Framed;
+    final isClassic =
+        cfg.layout == InvoiceLayoutStyle.a4Classic ||
+        look.motif == InvoiceLookMotif.traditionalBoxed ||
+        look.motif == InvoiceLookMotif.monochrome;
+    final isFramed =
+        cfg.layout == InvoiceLayoutStyle.a4Framed ||
+        look.motif == InvoiceLookMotif.grid ||
+        look.motif == InvoiceLookMotif.compactTwoCol;
+    final isGrid =
+        isClassic ||
+        look.motif == InvoiceLookMotif.grid ||
+        look.motif == InvoiceLookMotif.checker;
     final isDoubleFrame = look.motif == InvoiceLookMotif.doubleFrame;
-    final isPillHeader = look.motif == InvoiceLookMotif.pillHeader;
+    final isPillHeader =
+        look.motif == InvoiceLookMotif.pillHeader ||
+        look.motif == InvoiceLookMotif.shopBill;
     final hasLogo = biz.logoPath.isNotEmpty && File(biz.logoPath).existsSync();
     final dtStr = DateFormat('MMM d, yyyy')
         .format(DateTime.fromMillisecondsSinceEpoch(inv.createdAt));
@@ -1164,9 +1322,14 @@ class LiveInvoicePaperPreview extends StatelessWidget {
 
                   // Table Header
                   Container(
-                    color: isThermal
-                        ? Colors.transparent
-                        : (isClassic ? Colors.grey.shade200 : primary),
+                    decoration: BoxDecoration(
+                      color: isThermal
+                          ? Colors.transparent
+                          : (isClassic ? Colors.grey.shade200 : primary),
+                      border: isGrid
+                          ? Border.all(color: Colors.grey.shade700, width: 0.8)
+                          : null,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
                       vertical: 5,
@@ -1264,9 +1427,18 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: Colors.grey.shade200),
-                        ),
+                        color: look.motif == InvoiceLookMotif.grid && i.isOdd
+                            ? tint.withOpacity(0.5)
+                            : null,
+                        border: isGrid
+                            ? Border(
+                                left: BorderSide(color: Colors.grey.shade400),
+                                right: BorderSide(color: Colors.grey.shade400),
+                                bottom: BorderSide(color: Colors.grey.shade400),
+                              )
+                            : Border(
+                                bottom: BorderSide(color: Colors.grey.shade200),
+                              ),
                       ),
                       child: Row(
                         children: [
