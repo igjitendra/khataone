@@ -8,10 +8,13 @@ import '../../core/models/models.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import 'product_icons.dart';
+import 'sold_by_sheet.dart';
 
-/// Khazana-style Add / Edit Product Screen (Screenshot 7):
-/// Clean grouped cards for Identity (Category + Sold by), Price + Profit preview,
-/// Barcode + Generate a code, Stock toggle & alerts, and expandable More details.
+/// Khazana-style Add / Edit Product Screen (Screenshot 2):
+/// Identity card (Category + Sold by sheet), Price + Profit preview,
+/// Barcode + Generate a code, Variants, Stock (In stock, Alert me below,
+/// Rack / shelf, Track expiry dates), More details (MRP & wholesale price,
+/// Sell by box or pack, GST slab/HSN/SKU, Description), and Save & new / Save bar.
 class AddEditProductScreen extends ConsumerStatefulWidget {
   final ProductItem? existing;
   const AddEditProductScreen({super.key, this.existing});
@@ -36,6 +39,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
   late final TextEditingController _mrpCtrl;
   late final TextEditingController _stockCtrl;
   late final TextEditingController _lowAlertCtrl;
+  late final TextEditingController _rackCtrl;
+  late final TextEditingController _descCtrl;
 
   double _taxRate = 0;
   bool _taxInclusive = true;
@@ -44,20 +49,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
   bool _showMrpWholesale = false;
   bool _showPackBox = false;
   bool _showTaxHsn = false;
+  bool _showDescription = false;
+  bool _saving = false;
   String _expiryDate = '';
   late List<PriceTier> _tiers;
 
-  static const _commonUnits = [
-    'Piece',
-    'pcs',
-    'kg',
-    'g',
-    'ltr',
-    'ml',
-    'Pack',
-    'Box',
-    'Dozen',
-  ];
+  bool get _isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
 
   @override
   void initState() {
@@ -68,7 +65,9 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _skuCtrl = TextEditingController(text: p?.sku ?? '');
     _barcodeCtrl = TextEditingController(text: p?.barcode ?? '');
     _hsnCtrl = TextEditingController(text: p?.hsnCode ?? '');
-    _unitCtrl = TextEditingController(text: p?.unit ?? 'Piece');
+    _unitCtrl = TextEditingController(
+      text: (p == null || p.unit.isEmpty) ? 'Piece' : p.unit,
+    );
     _packUnitCtrl = TextEditingController(text: p?.packUnit ?? '');
     _packSizeCtrl = TextEditingController(
       text: p != null ? '${p.packSize}' : '1',
@@ -90,6 +89,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _lowAlertCtrl = TextEditingController(
       text: p != null ? p.lowStockAlert.toStringAsFixed(0) : '5',
     );
+    _rackCtrl = TextEditingController();
+    _descCtrl = TextEditingController();
     _taxRate = p?.taxRate ?? 0;
     _taxInclusive = p?.taxInclusive ?? true;
     _trackStock = p == null || p.stockQty > 0 || p.lowStockAlert > 0;
@@ -99,6 +100,24 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     _showMrpWholesale = (p?.mrp ?? 0) > 0 || _tiers.isNotEmpty;
     _showPackBox = (p?.packUnit.isNotEmpty ?? false) && (p?.packSize ?? 1) > 1;
     _showTaxHsn = (p?.taxRate ?? 0) > 0 || (p?.hsnCode.isNotEmpty ?? false);
+
+    if (p != null && p.id.isNotEmpty) {
+      _loadExtraMeta(p.id);
+    }
+  }
+
+  Future<void> _loadExtraMeta(String productId) async {
+    final db = ref.read(khataDbProvider);
+    final rack = await db.getKv('prod_rack_$productId');
+    final desc = await db.getKv('prod_desc_$productId');
+    if (!mounted) return;
+    setState(() {
+      if (rack != null && rack.isNotEmpty) _rackCtrl.text = rack;
+      if (desc != null && desc.isNotEmpty) {
+        _descCtrl.text = desc;
+        _showDescription = true;
+      }
+    });
   }
 
   @override
@@ -117,6 +136,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       _mrpCtrl,
       _stockCtrl,
       _lowAlertCtrl,
+      _rackCtrl,
+      _descCtrl,
     ]) {
       c.dispose();
     }
@@ -132,55 +153,39 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     });
   }
 
-  Future<void> _pickUnitSheet(bool isHi) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(14),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Text(
-                isHi ? 'बिक्री यूनिट चुनें' : 'Sold by',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            for (final u in _commonUnits)
-              ListTile(
-                title: Text(
-                  u,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                trailing: _unitCtrl.text == u
-                    ? const Icon(
-                        Icons.check_circle,
-                        color: KhataColors.brandIndigo,
-                      )
-                    : null,
-                onTap: () => Navigator.pop(ctx, u),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null) setState(() => _unitCtrl.text = picked);
+  void _resetForNew() {
+    _nameCtrl.clear();
+    _skuCtrl.clear();
+    _barcodeCtrl.clear();
+    _hsnCtrl.clear();
+    _costCtrl.clear();
+    _sellCtrl.clear();
+    _mrpCtrl.clear();
+    _stockCtrl.text = '0';
+    _lowAlertCtrl.text = '5';
+    _rackCtrl.clear();
+    _descCtrl.clear();
+    _packUnitCtrl.clear();
+    _packSizeCtrl.text = '1';
+    setState(() {
+      _taxRate = 0;
+      _trackExpiry = false;
+      _expiryDate = '';
+      _tiers = [];
+    });
   }
 
   Future<void> _pickCategoryDialog(bool isHi) async {
     final existingCats =
         (ref.read(productsProvider).valueOrNull ?? [])
             .map((p) => p.category)
-            .where((c) => c.trim().isNotEmpty)
+            .where((c) => c.trim().isNotEmpty && c != 'General')
             .toSet()
             .toList()
           ..sort();
-    final customCtrl = TextEditingController(text: _catCtrl.text);
+    final customCtrl = TextEditingController(
+      text: _catCtrl.text == 'General' ? '' : _catCtrl.text,
+    );
 
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -215,7 +220,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () => Navigator.pop(ctx, customCtrl.text.trim()),
+                  onPressed: () => Navigator.pop(
+                    ctx,
+                    customCtrl.text.trim().isEmpty
+                        ? 'General'
+                        : customCtrl.text.trim(),
+                  ),
                   child: Text(isHi ? 'सेट करें' : 'Set'),
                 ),
               ],
@@ -226,6 +236,10 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  ActionChip(
+                    label: Text(isHi ? 'कोई कैटेगरी नहीं' : 'No category'),
+                    onPressed: () => Navigator.pop(ctx, 'General'),
+                  ),
                   for (final c in existingCats)
                     ActionChip(
                       label: Text(c),
@@ -248,23 +262,23 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     final s = ref.watch(stringsProvider);
     final biz = ref.watch(businessProvider).valueOrNull;
     final symbol = biz?.currencySymbol ?? '₹';
-    final isEdit = widget.existing != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final sellVal = double.tryParse(_sellCtrl.text.trim()) ?? 0;
     final costVal = double.tryParse(_costCtrl.text.trim()) ?? 0;
     final profit = (sellVal > 0 && costVal > 0) ? (sellVal - costVal) : null;
+    final canSave = _nameCtrl.text.trim().isNotEmpty && !_saving;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          isEdit
+          _isEdit
               ? (s.isHi ? 'प्रोडक्ट बदलें' : 'Edit product')
               : (s.isHi ? 'नया प्रोडक्ट' : 'Add product'),
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (isEdit)
+          if (_isEdit)
             IconButton(
               icon: const Icon(Icons.delete_outline, color: KhataColors.danger),
               onPressed: () async {
@@ -281,7 +295,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           children: [
-            // Card 1: Product Identity + Category + Sold By
+            // Card 1: Photo badge + Product name + Category & Sold by (Screenshot 2)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -289,21 +303,20 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                   children: [
                     CategoryIconBadge(
                       category: _catCtrl.text,
-                      size: 58,
+                      size: 62,
                       iconSize: 28,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _nameCtrl,
+                      onChanged: (_) => setState(() {}),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                       decoration: InputDecoration(
-                        hintText: s.isHi
-                            ? 'प्रोडक्ट का नाम *'
-                            : 'Product name *',
+                        hintText: s.isHi ? 'प्रोडक्ट का नाम' : 'Product name',
                         filled: true,
                         fillColor: isDark
                             ? KhataColors.darkSurface
@@ -328,8 +341,10 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                               ),
                               const SizedBox(height: 5),
                               _PickerPill(
-                                icon: iconForCategory(_catCtrl.text),
-                                label: _catCtrl.text,
+                                icon: Icons.grid_view_outlined,
+                                label: _catCtrl.text == 'General'
+                                    ? (s.isHi ? 'कोई नहीं' : 'No category')
+                                    : _catCtrl.text,
                                 isDark: isDark,
                                 onTap: () => _pickCategoryDialog(s.isHi),
                               ),
@@ -342,7 +357,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                s.isHi ? 'यूनिट (Sold by)' : 'Sold by',
+                                s.isHi ? 'बिक्री यूनिट' : 'Sold by',
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: KhataColors.mutedSlate,
@@ -350,10 +365,19 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                               ),
                               const SizedBox(height: 5),
                               _PickerPill(
-                                icon: Icons.tag_outlined,
+                                icon: Icons.tag_rounded,
                                 label: _unitCtrl.text,
                                 isDark: isDark,
-                                onTap: () => _pickUnitSheet(s.isHi),
+                                onTap: () async {
+                                  final picked = await showSoldBySheet(
+                                    context,
+                                    currentUnit: _unitCtrl.text,
+                                    isHi: s.isHi,
+                                  );
+                                  if (picked != null) {
+                                    setState(() => _unitCtrl.text = picked);
+                                  }
+                                },
                               ),
                             ],
                           ),
@@ -366,7 +390,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Card 2: Price + Cost + Profit
+            // Card 2: Price + Cost price + Profit (Screenshot 2)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -392,18 +416,14 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                         fontWeight: FontWeight.w800,
                       ),
                       decoration: InputDecoration(
-                        labelText: s.isHi
-                            ? 'बिक्री मूल्य *'
-                            : 'Selling price *',
+                        labelText: s.isHi ? 'बिक्री मूल्य' : 'Selling price',
                         prefixText: '$symbol ',
+                        hintText: '0',
                         filled: true,
                         fillColor: isDark
                             ? KhataColors.darkSurface
                             : KhataColors.lightBg,
                       ),
-                      validator: (v) => double.tryParse(v ?? '') == null
-                          ? 'Enter valid price'
-                          : null,
                     ),
                     const SizedBox(height: 10),
                     Row(
@@ -481,7 +501,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Card 3: Barcode + Generate Code
+            // Card 3: Barcode + Generate a code (Screenshot 2)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -567,7 +587,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Card 4: Stock & Expiry
+            // Card 4: Stock, Alert me below, Rack / shelf, Track expiry dates (Screenshot 2)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -603,6 +623,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                                   ),
                               decoration: InputDecoration(
                                 labelText: s.isHi ? 'मौजूदा स्टॉक' : 'In stock',
+                                hintText: '0',
                                 isDense: true,
                                 filled: true,
                                 fillColor: isDark
@@ -633,6 +654,19 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _rackCtrl,
+                        decoration: InputDecoration(
+                          labelText: s.isHi ? 'रैक / शेल्फ़' : 'Rack / shelf',
+                          hintText: 'e.g. A3',
+                          isDense: true,
+                          filled: true,
+                          fillColor: isDark
+                              ? KhataColors.darkSurface
+                              : KhataColors.lightBg,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       SwitchListTile(
@@ -669,7 +703,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
             ),
             const SizedBox(height: 16),
 
-            // More Details Section
+            // More Details Section (Screenshot 2)
             Text(
               s.isHi ? 'अन्य जानकारी (More details)' : 'More details',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
@@ -875,6 +909,39 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                         ],
                       ),
                     ),
+                  const Divider(height: 1),
+                  ListTile(
+                    onTap: () =>
+                        setState(() => _showDescription = !_showDescription),
+                    leading: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: KhataColors.softIndigo(isDark),
+                      child: const Icon(
+                        Icons.description_outlined,
+                        size: 17,
+                        color: KhataColors.brandIndigo,
+                      ),
+                    ),
+                    title: Text(
+                      s.isHi ? 'विवरण (Description)' : 'Description',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: Icon(_showDescription ? Icons.remove : Icons.add),
+                  ),
+                  if (_showDescription)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: TextFormField(
+                        controller: _descCtrl,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          hintText: s.isHi
+                              ? 'प्रोडक्ट के बारे में नोट...'
+                              : 'Product notes or description...',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -884,25 +951,75 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-          child: SizedBox(
-            height: 52,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: KhataColors.brandIndigo,
-                shape: const StadiumBorder(),
-              ),
-              onPressed: _save,
-              child: Text(
-                isEdit
-                    ? (s.isHi ? 'प्रोडक्ट अपडेट करें' : 'Update product')
-                    : (s.isHi ? 'प्रोडक्ट सेव करें' : 'Save product'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+          child: _isEdit
+              ? SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KhataColors.brandIndigo,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: canSave ? () => _save(saveAndNew: false) : null,
+                    child: Text(
+                      s.isHi ? 'प्रोडक्ट अपडेट करें' : 'Update product',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 50,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: isDark
+                                  ? KhataColors.darkBorder
+                                  : KhataColors.lightBorder,
+                            ),
+                          ),
+                          onPressed: canSave
+                              ? () => _save(saveAndNew: true)
+                              : null,
+                          child: Text(
+                            s.isHi ? 'सेव व नया' : 'Save & new',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 50,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: KhataColors.brandIndigo,
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: canSave
+                              ? () => _save(saveAndNew: false)
+                              : null,
+                          child: Text(
+                            s.isHi ? 'सेव करें' : 'Save',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -974,35 +1091,80 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
     );
   }
 
-  Future<void> _save() async {
+  Future<void> _save({required bool saveAndNew}) async {
     if (!_formKey.currentState!.validate()) return;
-    final biz = await ref.read(businessProvider.future);
-    final item = ProductItem(
-      id: widget.existing?.id ?? '',
-      businessId: biz.id,
-      category: _catCtrl.text.trim().isEmpty ? 'General' : _catCtrl.text.trim(),
-      name: _nameCtrl.text.trim(),
-      sku: _skuCtrl.text.trim(),
-      barcode: _barcodeCtrl.text.trim(),
-      hsnCode: _hsnCtrl.text.trim(),
-      unit: _unitCtrl.text.trim().isEmpty ? 'Piece' : _unitCtrl.text.trim(),
-      packUnit: _packUnitCtrl.text.trim(),
-      packSize: double.tryParse(_packSizeCtrl.text) ?? 1.0,
-      costPrice: double.tryParse(_costCtrl.text) ?? 0,
-      sellPrice: double.tryParse(_sellCtrl.text) ?? 0,
-      mrp: double.tryParse(_mrpCtrl.text) ?? 0,
-      taxRate: _taxRate,
-      taxInclusive: _taxInclusive,
-      stockQty: _trackStock ? (double.tryParse(_stockCtrl.text) ?? 0) : 0,
-      lowStockAlert: _trackStock
-          ? (double.tryParse(_lowAlertCtrl.text) ?? 5)
-          : 0,
-      trackExpiry: _trackExpiry,
-      expiryDate: _trackExpiry ? _expiryDate : '',
-      priceTiers: _tiers,
-    );
-    await ref.read(productsProvider.notifier).saveProduct(item);
-    if (mounted) Navigator.pop(context);
+    setState(() => _saving = true);
+    try {
+      final biz = await ref.read(businessProvider.future);
+      final item = ProductItem(
+        id: _isEdit ? widget.existing!.id : '',
+        businessId: biz.id,
+        category: _catCtrl.text.trim().isEmpty
+            ? 'General'
+            : _catCtrl.text.trim(),
+        name: _nameCtrl.text.trim(),
+        sku: _skuCtrl.text.trim(),
+        barcode: _barcodeCtrl.text.trim(),
+        hsnCode: _hsnCtrl.text.trim(),
+        unit: _unitCtrl.text.trim().isEmpty ? 'Piece' : _unitCtrl.text.trim(),
+        packUnit: _packUnitCtrl.text.trim(),
+        packSize: double.tryParse(_packSizeCtrl.text) ?? 1.0,
+        costPrice: double.tryParse(_costCtrl.text) ?? 0,
+        sellPrice: double.tryParse(_sellCtrl.text) ?? 0,
+        mrp: double.tryParse(_mrpCtrl.text) ?? 0,
+        taxRate: _taxRate,
+        taxInclusive: _taxInclusive,
+        stockQty: _trackStock ? (double.tryParse(_stockCtrl.text) ?? 0) : 0,
+        lowStockAlert: _trackStock
+            ? (double.tryParse(_lowAlertCtrl.text) ?? 5)
+            : 0,
+        trackExpiry: _trackExpiry,
+        expiryDate: _trackExpiry ? _expiryDate : '',
+        priceTiers: _tiers,
+      );
+      await ref.read(productsProvider.notifier).saveProduct(item);
+
+      if (_isEdit) {
+        final db = ref.read(khataDbProvider);
+        await db.setKv('prod_rack_${item.id}', _rackCtrl.text.trim());
+        await db.setKv('prod_desc_${item.id}', _descCtrl.text.trim());
+      } else if (_rackCtrl.text.trim().isNotEmpty ||
+          _descCtrl.text.trim().isNotEmpty) {
+        final savedList = await ref.read(productsProvider.future);
+        final created = savedList
+            .where((p) => p.name == item.name && p.sellPrice == item.sellPrice)
+            .lastOrNull;
+        if (created != null) {
+          final db = ref.read(khataDbProvider);
+          if (_rackCtrl.text.trim().isNotEmpty) {
+            await db.setKv('prod_rack_${created.id}', _rackCtrl.text.trim());
+          }
+          if (_descCtrl.text.trim().isNotEmpty) {
+            await db.setKv('prod_desc_${created.id}', _descCtrl.text.trim());
+          }
+        }
+      }
+
+      if (!mounted) return;
+      if (saveAndNew) {
+        final s = ref.read(stringsProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.isHi
+                  ? 'प्रोडक्ट सेव हो गया: ${item.name}'
+                  : 'Saved: ${item.name}',
+            ),
+            duration: const Duration(milliseconds: 1000),
+          ),
+        );
+        _resetForNew();
+      } else {
+        Navigator.pop(context);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import '../../features/home/home_dashboard_screen.dart';
 import '../../features/import_export/csv_import_screen.dart';
 import '../../features/inventory/purchase_orders_screen.dart';
 import '../../features/inventory/stocktake_expiry_screen.dart';
+import '../../features/khata/add_party_screen.dart';
 import '../../features/khata/parties_screen.dart';
 import '../../features/more/more_hub_screen.dart';
 import '../../features/offers/offers_loyalty_screen.dart';
@@ -78,6 +79,14 @@ final appRouter = GoRouter(
       path: '/khata',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, __) => const PartiesScreen(),
+    ),
+    GoRoute(
+      path: '/party-form',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => AddPartyScreen(
+        initialKind: state.uri.queryParameters['kind'] ?? 'customer',
+        existing: state.extra as PartyAccount?,
+      ),
     ),
     GoRoute(
       path: '/onboarding',

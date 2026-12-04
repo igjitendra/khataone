@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
@@ -96,6 +97,21 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                             ),
                           ),
                         ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            final created = await ctx.push<PartyAccount?>(
+                              '/party-form?kind=customer',
+                            );
+                            if (created != null && ctx.mounted) {
+                              Navigator.pop(ctx, created);
+                            }
+                          },
+                          icon: const Icon(Icons.person_add_alt_1, size: 17),
+                          label: Text(
+                            isHi ? 'नया ग्राहक' : 'New customer',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
                         TextButton(
                           onPressed: () {
                             ref
@@ -125,13 +141,38 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                   Expanded(
                     child: filtered.isEmpty
                         ? Center(
-                            child: Text(
-                              isHi
-                                  ? 'कोई ग्राहक नहीं मिला (Manage -> Khata से जोड़ें)'
-                                  : 'No customers yet (add in Manage → Khata)',
-                              style: const TextStyle(
-                                color: KhataColors.mutedSlate,
-                              ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  isHi
+                                      ? 'कोई ग्राहक नहीं मिला'
+                                      : 'No customers yet',
+                                  style: const TextStyle(
+                                    color: KhataColors.mutedSlate,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: KhataColors.brandIndigo,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  onPressed: () async {
+                                    final created = await ctx
+                                        .push<PartyAccount?>(
+                                          '/party-form?kind=customer',
+                                        );
+                                    if (created != null && ctx.mounted) {
+                                      Navigator.pop(ctx, created);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.person_add_alt_1),
+                                  label: Text(
+                                    isHi ? 'नया ग्राहक जोड़ें' : 'Add customer',
+                                  ),
+                                ),
+                              ],
                             ),
                           )
                         : ListView.separated(
