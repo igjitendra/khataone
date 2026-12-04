@@ -22,16 +22,28 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
   final _addrCtrl = TextEditingController();
   final _gstCtrl = TextEditingController();
   final _upiCtrl = TextEditingController();
   TaxMode _taxMode = TaxMode.indiaGst;
-  bool _loaded = false;
+  String _currencyCode = 'INR';
+  String? _loadedBizId;
+
+  static const _currencies = [
+    (code: 'INR', symbol: '₹', label: 'INR (₹) — India'),
+    (code: 'AED', symbol: 'د.إ', label: 'AED (د.إ) — UAE'),
+    (code: 'SAR', symbol: 'ر.س', label: 'SAR (ر.س) — Saudi Arabia'),
+    (code: 'USD', symbol: '\$', label: 'USD (\$) — US Dollar'),
+    (code: 'EUR', symbol: '€', label: 'EUR (€) — Euro'),
+    (code: 'GBP', symbol: '£', label: 'GBP (£) — UK Pound'),
+  ];
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
+    _emailCtrl.dispose();
     _addrCtrl.dispose();
     _gstCtrl.dispose();
     _upiCtrl.dispose();
@@ -51,14 +63,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (biz) {
-          if (!_loaded) {
-            _loaded = true;
+          if (_loadedBizId != biz.id) {
+            _loadedBizId = biz.id;
             _nameCtrl.text = biz.name;
             _phoneCtrl.text = biz.phone;
+            _emailCtrl.text = biz.email;
             _addrCtrl.text = biz.address;
             _gstCtrl.text = biz.gstin;
             _upiCtrl.text = biz.upiId;
             _taxMode = biz.taxMode;
+            _currencyCode = _currencies.any((c) => c.code == biz.currencyCode)
+                ? biz.currencyCode
+                : 'INR';
           }
 
           return ListView(
@@ -151,12 +167,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(labelText: 'Phone'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _addrCtrl,
                 decoration: const InputDecoration(labelText: 'Address'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: _currencyCode,
+                decoration: const InputDecoration(labelText: 'Currency'),
+                items: [
+                  for (final c in _currencies)
+                    DropdownMenuItem(value: c.code, child: Text(c.label)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _currencyCode = v);
+                },
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<TaxMode>(
@@ -205,13 +240,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     );
                   }
+                  final cur = _currencies.firstWhere(
+                    (c) => c.code == _currencyCode,
+                    orElse: () => _currencies.first,
+                  );
                   await ref
                       .read(businessProvider.notifier)
                       .updateProfile(
                         biz.copyWith(
                           name: _nameCtrl.text.trim(),
                           phone: _phoneCtrl.text.trim(),
+                          email: _emailCtrl.text.trim(),
                           address: _addrCtrl.text.trim(),
+                          currencyCode: cur.code,
+                          currencySymbol: cur.symbol,
                           gstin: gst,
                           upiId: _upiCtrl.text.trim(),
                           taxMode: _taxMode,

@@ -8,6 +8,7 @@ import 'package:khataone/core/i18n/app_strings.dart';
 import 'package:khataone/core/models/models.dart';
 import 'package:khataone/core/printing/invoice_pdf_builder.dart';
 import 'package:khataone/core/state/app_providers.dart';
+import 'package:khataone/features/more/more_hub_screen.dart';
 
 void main() {
   test('Product wholesale tier pricing selects best matching tier', () {
@@ -120,6 +121,33 @@ void main() {
     },
   );
 
+  test('Manage hub preference models round-trip JSON cleanly', () {
+    const acc = AccountProfile(
+      name: 'Owner',
+      email: 'shop@test.com',
+      phone: '9999999999',
+    );
+    expect(AccountProfile.fromJson(acc.toJson()).email, 'shop@test.com');
+
+    const plan = PlanSettings(planId: 'pro', printLabelsAddon: true);
+    expect(PlanSettings.fromJson(plan.toJson()).displayName, 'Pro plan');
+
+    const lock = AppLockPrefs(lockOnLaunch: true, requirePinDelete: true);
+    expect(AppLockPrefs.fromJson(lock.toJson()).lockOnLaunch, isTrue);
+
+    const notif = NotifPrefs(expiryDays: 15, dues: false);
+    expect(NotifPrefs.fromJson(notif.toJson()).expiryDays, 15);
+
+    const hw = HardwarePrefs(scaleEnabled: true, scalePrefix: '21');
+    expect(HardwarePrefs.fromJson(hw.toJson()).scalePrefix, '21');
+
+    const cat = OnlineCatalogPrefs(hiddenProductIds: ['p1', 'p2']);
+    expect(
+      OnlineCatalogPrefs.fromJson(cat.toJson()).hiddenProductIds.length,
+      2,
+    );
+  });
+
   testWidgets('Zero-login smoke widget renders POS header text', (
     tester,
   ) async {
@@ -132,6 +160,43 @@ void main() {
     );
     expect(find.text('KhataOne'), findsOneWidget);
   });
+
+  testWidgets('Manage hub renders all grouped options from top to bottom', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          businessProvider.overrideWith(() => _FakeBusinessNotifier()),
+          accountProfileProvider.overrideWith(() => _FakeAccountNotifier()),
+          planSettingsProvider.overrideWith(() => _FakePlanNotifier()),
+          recycleBinProvider.overrideWith(() => _FakeRecycleBinNotifier()),
+          productsProvider.overrideWith(() => _FakeProductsNotifier()),
+        ],
+        child: const MaterialApp(home: Scaffold(body: MoreHubScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Free plan'), findsOneWidget);
+    expect(find.text('Shop settings'), findsOneWidget);
+    expect(find.text('Attendance & salary'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Day Book'), 300);
+    expect(find.text('Day Book'), findsOneWidget);
+    expect(find.text('Cash & bank'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Store Connect'), 300);
+    expect(find.text('Print labels'), findsOneWidget);
+    expect(find.text('Store Connect'), findsOneWidget);
+    expect(find.text('ADD-ON'), findsNWidgets(2));
+
+    await tester.scrollUntilVisible(find.text('About KhataOne'), 300);
+    expect(find.text('Help & support'), findsOneWidget);
+    expect(find.text('Rate KhataOne'), findsOneWidget);
+    expect(find.text('About KhataOne'), findsOneWidget);
+  });
 }
 
 class _FakeBusinessNotifier extends BusinessNotifier {
@@ -142,4 +207,25 @@ class _FakeBusinessNotifier extends BusinessNotifier {
     taxMode: TaxMode.indiaGst,
     setupCompleted: true,
   );
+}
+
+class _FakeAccountNotifier extends AccountProfileNotifier {
+  @override
+  Future<AccountProfile> build() async =>
+      const AccountProfile(name: 'Account', email: 'test@shop.com');
+}
+
+class _FakePlanNotifier extends PlanSettingsNotifier {
+  @override
+  Future<PlanSettings> build() async => const PlanSettings();
+}
+
+class _FakeRecycleBinNotifier extends RecycleBinNotifier {
+  @override
+  Future<List<RecycleBinEntry>> build() async => const [];
+}
+
+class _FakeProductsNotifier extends ProductsNotifier {
+  @override
+  Future<List<ProductItem>> build() async => const [];
 }

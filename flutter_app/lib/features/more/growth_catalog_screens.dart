@@ -835,7 +835,9 @@ class _PrintLabelsScreenState extends ConsumerState<PrintLabelsScreen> {
     try {
       final doc = pw.Document();
       final shopName = biz?.name ?? 'KhataOne';
-      final symbol = biz?.currencySymbol ?? '₹';
+      final pdfSymbol = (biz == null || biz.currencySymbol == '₹')
+          ? 'Rs.'
+          : biz.currencyCode;
 
       pw.Widget buildLabelBox(ProductItem item, double fontScale) {
         final code = item.barcode.isNotEmpty
@@ -843,6 +845,9 @@ class _PrintLabelsScreenState extends ConsumerState<PrintLabelsScreen> {
             : (item.sku.isNotEmpty
                   ? item.sku
                   : item.id.substring(0, item.id.length.clamp(0, 8)));
+        final labelName = item.name.length > 32
+            ? '${item.name.substring(0, 30)}..'
+            : item.name;
         return pw.Container(
           padding: const pw.EdgeInsets.all(4),
           decoration: pw.BoxDecoration(
@@ -859,12 +864,10 @@ class _PrintLabelsScreenState extends ConsumerState<PrintLabelsScreen> {
               if (_showShopName)
                 pw.Text(
                   shopName,
-                  maxLines: 1,
                   style: pw.TextStyle(fontSize: 6.5 * fontScale),
                 ),
               pw.Text(
-                item.name,
-                maxLines: 2,
+                labelName,
                 textAlign: pw.TextAlign.center,
                 style: pw.TextStyle(
                   fontSize: 8 * fontScale,
@@ -882,7 +885,7 @@ class _PrintLabelsScreenState extends ConsumerState<PrintLabelsScreen> {
               ],
               if (_showPrice)
                 pw.Text(
-                  'MRP $symbol${item.sellPrice.toStringAsFixed(0)}',
+                  'MRP $pdfSymbol${item.sellPrice.toStringAsFixed(0)}',
                   style: pw.TextStyle(
                     fontSize: 9.5 * fontScale,
                     fontWeight: pw.FontWeight.bold,
@@ -917,21 +920,46 @@ class _PrintLabelsScreenState extends ConsumerState<PrintLabelsScreen> {
         final cols = _sheetLayout == 'a4_40' ? 4 : 3;
         final rows = _sheetLayout == 'a4_40' ? 10 : 8;
         final perPage = cols * rows;
+        final cellHeight = _sheetLayout == 'a4_40' ? 68.0 : 88.0;
+        final fontScale = _sheetLayout == 'a4_40' ? 0.82 : 1.0;
+
         for (int start = 0; start < labels.length; start += perPage) {
           final chunk = labels.skip(start).take(perPage).toList();
+          final rowWidgets = <pw.Widget>[];
+          for (int r = 0; r < rows; r++) {
+            final rowStart = r * cols;
+            if (rowStart >= chunk.length) break;
+            rowWidgets.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 6),
+                child: pw.Row(
+                  children: [
+                    for (int c = 0; c < cols; c++) ...[
+                      if (c > 0) pw.SizedBox(width: 6),
+                      pw.Expanded(
+                        child: (rowStart + c) < chunk.length
+                            ? pw.SizedBox(
+                                height: cellHeight,
+                                child: buildLabelBox(
+                                  chunk[rowStart + c],
+                                  fontScale,
+                                ),
+                              )
+                            : pw.SizedBox(height: cellHeight),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }
           doc.addPage(
             pw.Page(
               pageFormat: PdfPageFormat.a4,
               margin: const pw.EdgeInsets.all(10 * PdfPageFormat.mm),
-              build: (_) => pw.GridView(
-                crossAxisCount: cols,
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 6,
-                childAspectRatio: _sheetLayout == 'a4_40' ? 1.85 : 1.75,
-                children: [
-                  for (final item in chunk)
-                    buildLabelBox(item, _sheetLayout == 'a4_40' ? 0.85 : 1.0),
-                ],
+              build: (_) => pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: rowWidgets,
               ),
             ),
           );
