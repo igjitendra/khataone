@@ -10,6 +10,7 @@ import 'package:khataone/core/printing/invoice_pdf_builder.dart';
 import 'package:khataone/core/state/app_providers.dart';
 import 'package:khataone/features/more/more_hub_screen.dart';
 import 'package:khataone/features/printkit/invoice_templates_screen.dart';
+import 'package:khataone/features/printkit/print_labels_screen.dart';
 
 void main() {
   test('Product wholesale tier pricing selects best matching tier', () {
@@ -308,6 +309,71 @@ void main() {
     expect(find.text('80mm'), findsOneWidget);
     expect(find.text('58mm'), findsOneWidget);
   });
+
+  test(
+    'PrintLabelsPdfBuilder generates barcode, QR, 58mm, 80mm & A4 labels PDF',
+    () async {
+      const biz = BusinessProfile(id: 'b1', name: 'Test Mart');
+      const prod = ProductItem(
+        id: 'p1',
+        businessId: 'b1',
+        name: 'Induction cooktop',
+        sellPrice: 20,
+        mrp: 25,
+        barcode: '8901234567890',
+      );
+      expect(PrintLabelsPdfBuilder.codeForProduct(prod), '8901234567890');
+
+      const noBarcode = ProductItem(
+        id: 'abc123',
+        businessId: 'b1',
+        name: 'Loose Sugar',
+        sellPrice: 45,
+      );
+      expect(
+        PrintLabelsPdfBuilder.codeForProduct(noBarcode),
+        startsWith('890'),
+      );
+
+      for (final mode in ['barcode', 'qr', 'both']) {
+        for (final sheet in ['thermal_58mm', 'thermal_80mm', 'a4_24']) {
+          final pdfBytes = await PrintLabelsPdfBuilder.buildBatchLabelsPdf(
+            biz: biz,
+            labels: const [prod, noBarcode],
+            style: ProductLabelStyle.classic,
+            sheetLayout: sheet,
+            labelMode: mode,
+          );
+          expect(pdfBytes.length, greaterThan(500));
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'PrintLabelsScreen renders free studio with preview & batch controls',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            businessProvider.overrideWith(() => _FakeBusinessNotifier()),
+            productsProvider.overrideWith(() => _FakeProductsNotifier()),
+            purchaseOrdersProvider.overrideWith(
+              () => _FakePurchaseOrdersNotifier(),
+            ),
+          ],
+          child: const MaterialApp(home: PrintLabelsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Print price & barcode labels'), findsOneWidget);
+      expect(find.text('FREE • NO LIMITS'), findsOneWidget);
+      expect(find.text('Induction cooktop'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('From Delivery (PO)'), 200);
+      expect(find.text('From Delivery (PO)'), findsOneWidget);
+    },
+  );
 }
 
 class _FakeBusinessNotifier extends BusinessNotifier {
@@ -340,4 +406,9 @@ class _FakeRecycleBinNotifier extends RecycleBinNotifier {
 class _FakeProductsNotifier extends ProductsNotifier {
   @override
   Future<List<ProductItem>> build() async => const [];
+}
+
+class _FakePurchaseOrdersNotifier extends PurchaseOrdersNotifier {
+  @override
+  Future<List<PurchaseOrderRecord>> build() async => const [];
 }
