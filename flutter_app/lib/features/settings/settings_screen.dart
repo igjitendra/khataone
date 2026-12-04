@@ -105,6 +105,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 tileColor: Theme.of(context).cardTheme.color,
+                leading: const Icon(Icons.palette_outlined),
+                title: Text(
+                  s.isHi
+                      ? 'इनवॉइस टेम्पलेट्स व डिज़ाइन (30 थीम)'
+                      : 'Invoice Templates & Receipt Looks',
+                ),
+                subtitle: Text(
+                  s.isHi
+                      ? 'A4, Tally, Banner, 80mm/58mm थर्मल और 30 थीम'
+                      : '7 layouts (A4 + 58mm/80mm) & 30 Khazana looks',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/invoice-templates'),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                tileColor: Theme.of(context).cardTheme.color,
                 leading: const Icon(Icons.auto_fix_high_outlined),
                 title: Text(
                   s.isHi

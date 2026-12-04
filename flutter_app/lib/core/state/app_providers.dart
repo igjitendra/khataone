@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bridge/khataone_engine.dart';
+import '../catalog/invoice_templates.dart';
 import '../i18n/app_strings.dart';
 import '../models/models.dart';
 
@@ -89,6 +90,28 @@ final businessNicheProvider = FutureProvider<String>((ref) async {
       .getKv('business_niche_${biz.id}');
   return (saved == null || saved.isEmpty) ? 'grocery' : saved;
 });
+
+class InvoiceTemplateNotifier extends AsyncNotifier<InvoiceTemplateConfig> {
+  @override
+  Future<InvoiceTemplateConfig> build() async {
+    final biz = await ref.watch(businessProvider.future);
+    final raw = await ref.read(khataDbProvider).getKv('invoice_tpl_${biz.id}');
+    return InvoiceTemplateConfig.fromJson(raw);
+  }
+
+  Future<void> saveConfig(InvoiceTemplateConfig cfg) async {
+    final biz = await ref.read(businessProvider.future);
+    await ref
+        .read(khataDbProvider)
+        .setKv('invoice_tpl_${biz.id}', cfg.toJson());
+    state = AsyncData(cfg);
+  }
+}
+
+final invoiceTemplateProvider =
+    AsyncNotifierProvider<InvoiceTemplateNotifier, InvoiceTemplateConfig>(
+      InvoiceTemplateNotifier.new,
+    );
 
 final allBusinessesProvider = FutureProvider<List<BusinessProfile>>((ref) {
   ref.watch(businessProvider);

@@ -1,8 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/models/models.dart';
+import '../../core/printing/invoice_pdf_builder.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -231,6 +238,61 @@ class SalesScreen extends ConsumerWidget {
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final b = await ref.read(businessProvider.future);
+                      final cfg = await ref.read(
+                        invoiceTemplateProvider.future,
+                      );
+                      await InvoicePdfBuilder.printOrSave(
+                        biz: b,
+                        inv: inv,
+                        cfg: cfg,
+                      );
+                    },
+                    icon: const Icon(Icons.print_outlined, size: 18),
+                    label: const Text('Print / PDF'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      final b = await ref.read(businessProvider.future);
+                      final cfg = await ref.read(
+                        invoiceTemplateProvider.future,
+                      );
+                      final bytes = await InvoicePdfBuilder.buildPdf(
+                        biz: b,
+                        inv: inv,
+                        cfg: cfg,
+                      );
+                      final dir = await getTemporaryDirectory();
+                      final file = File(p.join(dir.path, '${inv.billNo}.pdf'));
+                      await file.writeAsBytes(bytes);
+                      await Share.shareXFiles([
+                        XFile(file.path),
+                      ], text: '${inv.billNo} - ${b.name}');
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('Share PDF'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'Choose Invoice Template',
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    context.push('/invoice-templates');
+                  },
+                  icon: const Icon(Icons.palette_outlined),
                 ),
               ],
             ),

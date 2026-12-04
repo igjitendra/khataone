@@ -2,12 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
 import '../../core/models/models.dart';
+import '../../core/printing/invoice_pdf_builder.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../products/product_icons.dart';
@@ -1226,60 +1225,8 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
   }
 
   Future<void> _printPdfReceipt(BusinessProfile biz, InvoiceRecord inv) async {
-    final doc = pw.Document();
-    doc.addPage(
-      pw.Page(
-        build: (ctx) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Center(
-              child: pw.Text(
-                biz.name,
-                style: pw.TextStyle(
-                  fontSize: 18,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-            ),
-            if (biz.address.isNotEmpty) pw.Center(child: pw.Text(biz.address)),
-            if (biz.gstin.isNotEmpty)
-              pw.Center(child: pw.Text('GSTIN: ${biz.gstin}')),
-            pw.Divider(),
-            pw.Text('Bill No: ${inv.billNo}   |   Party: ${inv.partyName}'),
-            pw.SizedBox(height: 8),
-            for (final item in inv.items)
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Expanded(
-                    child: pw.Text(
-                      '${item.name} (${item.qty} ${item.unit} x ${item.unitPrice})',
-                    ),
-                  ),
-                  pw.Text(
-                    '${biz.currencySymbol}${item.lineTotal.toStringAsFixed(2)}',
-                  ),
-                ],
-              ),
-            pw.Divider(),
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'Grand Total',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                ),
-                pw.Text(
-                  '${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)}',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+    final cfg = await ref.read(invoiceTemplateProvider.future);
+    await InvoicePdfBuilder.printOrSave(biz: biz, inv: inv, cfg: cfg);
   }
 }
 

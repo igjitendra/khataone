@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
+import '../../core/catalog/invoice_templates.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,6 +29,7 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
   bool _kickDrawer = false;
   ProductItem? _selectedProduct;
   String _template = 'barcode'; // 'barcode' | 'upi_standee' | 'promo_poster'
+  ProductLabelStyle _labelStyle = ProductLabelStyle.classic;
   int _copies = 1;
   bool _sending = false;
   bool _loadedCfg = false;
@@ -67,6 +70,29 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            color: KhataColors.brandIndigo.withOpacity(0.08),
+            child: ListTile(
+              onTap: () => context.push('/invoice-templates'),
+              leading: const CircleAvatar(
+                backgroundColor: KhataColors.brandIndigo,
+                child: Icon(Icons.palette_outlined, color: Colors.white),
+              ),
+              title: Text(
+                s.isHi
+                    ? 'इनवॉइस टेम्पलेट स्टूडियो (30 डिज़ाइन)'
+                    : 'Invoice Templates (7 Layouts × 30 Looks)',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                s.isHi
+                    ? 'A4, Tally, Banner, 80mm/58mm और सभी कलर थीम चुनें'
+                    : 'Customize bill A4/Thermal receipt looks & live PDF',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
             s.isHi ? 'प्रिंटकिट टेम्पलेट चुनें' : 'PrintKit Studio Template',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
@@ -102,6 +128,25 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
                       _selectedProduct = products.firstWhere((e) => e.id == id),
                 );
               },
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_template == 'barcode') ...[
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: ProductLabelStyle.values.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (_, idx) {
+                  final st = ProductLabelStyle.values[idx];
+                  return ChoiceChip(
+                    label: Text(st.label, style: const TextStyle(fontSize: 12)),
+                    selected: _labelStyle == st,
+                    onSelected: (_) => setState(() => _labelStyle = st),
+                  );
+                },
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -333,50 +378,84 @@ class _PrintKitScreenState extends ConsumerState<PrintKitScreen> {
         style: TextStyle(color: Colors.black54),
       );
     }
-    return Column(
-      children: [
-        Text(
-          shopName,
-          style: const TextStyle(
-            color: Colors.black54,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+    final bg = _labelStyle == ProductLabelStyle.kraft
+        ? const Color(0xFFF6EFE6)
+        : (_labelStyle == ProductLabelStyle.botanical
+              ? const Color(0xFFECF5F0)
+              : (_labelStyle == ProductLabelStyle.bold
+                    ? const Color(0xFFFFF5F5)
+                    : Colors.transparent));
+    final accent = _labelStyle == ProductLabelStyle.botanical
+        ? const Color(0xFF235347)
+        : (_labelStyle == ProductLabelStyle.kraft
+              ? const Color(0xFF5C4033)
+              : Colors.black);
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(
+          _labelStyle == ProductLabelStyle.sticker ? 16 : 6,
+        ),
+        border: Border.all(
+          color: accent,
+          width: _labelStyle == ProductLabelStyle.bold ? 2.2 : 1.0,
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            shopName,
+            style: TextStyle(
+              color: accent.withOpacity(0.75),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          product.name,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.black,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
+          const SizedBox(height: 4),
+          Text(
+            product.name,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        QrImageView(
-          data: product.barcode.isNotEmpty ? product.barcode : product.sku,
-          size: 92,
-          backgroundColor: Colors.white,
-        ),
-        Text(
-          product.barcode.isNotEmpty ? product.barcode : product.sku,
-          style: const TextStyle(
-            color: Colors.black87,
-            fontSize: 11,
-            letterSpacing: 1.2,
+          if (_labelStyle == ProductLabelStyle.pharma &&
+              product.expiryDate.isNotEmpty)
+            Text(
+              'EXP: ${product.expiryDate}',
+              style: const TextStyle(fontSize: 10, color: Colors.red),
+            ),
+          if (_labelStyle == ProductLabelStyle.wholesale &&
+              product.packSize > 1)
+            Text(
+              'Pack: ${product.packSize.toStringAsFixed(0)} ${product.unit}',
+              style: const TextStyle(fontSize: 10, color: Colors.black54),
+            ),
+          const SizedBox(height: 8),
+          QrImageView(
+            data: product.barcode.isNotEmpty ? product.barcode : product.sku,
+            size: 92,
+            backgroundColor: Colors.white,
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'MRP $symbol${product.sellPrice.toStringAsFixed(2)}',
-          style: const TextStyle(
-            color: Colors.black,
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
+          Text(
+            product.barcode.isNotEmpty ? product.barcode : product.sku,
+            style: TextStyle(color: accent, fontSize: 11, letterSpacing: 1.2),
           ),
-        ),
-      ],
+          const SizedBox(height: 6),
+          Text(
+            'MRP $symbol${product.sellPrice.toStringAsFixed(2)}',
+            style: TextStyle(
+              color: accent,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

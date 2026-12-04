@@ -13,6 +13,7 @@ import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/pos/barcode_scanner_screen.dart';
 import '../../features/pos/cart_checkout_sheet.dart';
 import '../../features/pos/home_pos_screen.dart';
+import '../../features/printkit/invoice_templates_screen.dart';
 import '../../features/printkit/printkit_screen.dart';
 import '../../features/products/add_edit_product_screen.dart';
 import '../../features/products/product_detail_screen.dart';
@@ -129,6 +130,11 @@ final appRouter = GoRouter(
       path: '/printkit',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, __) => const PrintKitScreen(),
+    ),
+    GoRoute(
+      path: '/invoice-templates',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, __) => const InvoiceTemplatesScreen(),
     ),
     GoRoute(
       path: '/settings',

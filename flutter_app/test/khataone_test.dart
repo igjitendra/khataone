@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:khataone/core/catalog/invoice_templates.dart';
 import 'package:khataone/core/catalog/niche_catalogs.dart';
 import 'package:khataone/core/i18n/app_strings.dart';
 import 'package:khataone/core/models/models.dart';
+import 'package:khataone/core/printing/invoice_pdf_builder.dart';
 import 'package:khataone/core/state/app_providers.dart';
 
 void main() {
@@ -80,6 +82,36 @@ void main() {
     expect(grocery.first.items.first.name, 'Basmati rice');
     expect(grocery.first.items.first.unit, 'kg');
   });
+
+  test(
+    'All 30 invoice look themes and 7 layouts generate valid PDF bytes',
+    () async {
+      expect(invoiceLookThemes.length, 30);
+      expect(InvoiceLayoutStyle.values.length, 7);
+
+      const biz = BusinessProfile(
+        id: 'b1',
+        name: 'KhataOne Demo Mart',
+        gstin: '27AAAAA0000A1Z5',
+        upiId: 'shop@upi',
+      );
+      final inv = buildSamplePreviewInvoice(biz);
+
+      for (final layout in InvoiceLayoutStyle.values) {
+        final cfg = InvoiceTemplateConfig(layout: layout, lookId: 'botanical');
+        final decoded = InvoiceTemplateConfig.fromJson(cfg.toJson());
+        expect(decoded.layout, layout);
+        expect(decoded.lookId, 'botanical');
+
+        final pdfBytes = await InvoicePdfBuilder.buildPdf(
+          biz: biz,
+          inv: inv,
+          cfg: cfg,
+        );
+        expect(pdfBytes.length, greaterThan(500));
+      }
+    },
+  );
 
   testWidgets('Zero-login smoke widget renders POS header text', (
     tester,

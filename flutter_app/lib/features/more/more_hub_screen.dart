@@ -177,9 +177,16 @@ class MoreHubScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
 
-        // Group 4: Print Kit & Offers
+        // Group 4: Print Kit, Invoice Templates & Offers
         _ManageGroupCard(
           items: [
+            _ManageRow(
+              icon: Icons.palette_outlined,
+              title: s.isHi
+                  ? 'इनवॉइस टेम्पलेट्स (30 डिज़ाइन)'
+                  : 'Invoice templates (30 looks)',
+              onTap: () => context.push('/invoice-templates'),
+            ),
             _ManageRow(
               icon: Icons.style_outlined,
               title: s.isHi ? 'शॉप प्रिंट किट (PrintKit)' : 'Shop print kit',

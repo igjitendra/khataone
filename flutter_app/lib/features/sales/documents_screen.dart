@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/models/models.dart';
+import '../../core/printing/invoice_pdf_builder.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -131,6 +132,15 @@ class _DocTile extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: 'Print / Save PDF',
+              onPressed: () async {
+                final b = await ref.read(businessProvider.future);
+                final cfg = await ref.read(invoiceTemplateProvider.future);
+                await InvoicePdfBuilder.printOrSave(biz: b, inv: doc, cfg: cfg);
+              },
+              icon: const Icon(Icons.print_outlined),
             ),
             if (doc.docType == 'estimate' || doc.docType == 'challan')
               FilledButton.tonalIcon(
