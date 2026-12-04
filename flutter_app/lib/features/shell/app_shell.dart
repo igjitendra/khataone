@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Adaptive app shell for Mobile (Khazana-style bottom nav with raised center Scan button)
+/// Adaptive app shell for Mobile (Floating pill bottom nav + right circular Scan button)
 /// and Desktop/Tablet (Side NavigationRail).
 /// Opens directly into the local workspace with zero login gates.
 class AppShell extends ConsumerStatefulWidget {
@@ -18,6 +18,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   bool _promptShown = false;
+  bool _launchLockChecked = false;
 
   Future<void> _handleCenterScan() async {
     await context.push('/scanner');
@@ -28,6 +29,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     final s = ref.watch(stringsProvider);
     final bizAsync = ref.watch(businessProvider);
     final pins = ref.watch(staffPinsProvider).valueOrNull ?? [];
+    final staff = ref.watch(staffMembersProvider).valueOrNull ?? [];
+    final hasAnyPin =
+        pins.isNotEmpty || staff.any((m) => m.isActive && m.pinHash.isNotEmpty);
+    final lockPrefs = ref.watch(appLockPrefsProvider).valueOrNull;
     final products = ref.watch(productsProvider).valueOrNull ?? [];
     final lowStockCount = products
         .where((p) => p.isLowStock || p.isOutOfStock)
@@ -36,7 +41,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     final isWide = MediaQuery.of(context).size.width >= 820;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    if (isLocked && pins.isNotEmpty) {
+    if (!_launchLockChecked && lockPrefs != null && hasAnyPin) {
+      _launchLockChecked = true;
+      if (lockPrefs.lockOnLaunch && !isLocked) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(appLockedProvider.notifier).state = true;
+        });
+      }
+    }
+
+    if (isLocked && hasAnyPin) {
       return _LocalPinLockScreen(businessId: bizAsync.valueOrNull?.id ?? '');
     }
 
@@ -174,7 +188,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ),
         actions: [
-          if (pins.isNotEmpty) ...[
+          if (hasAnyPin) ...[
             _TopActionPill(
               tooltip: 'Lock Counter',
               isDark: isDark,
@@ -201,8 +215,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             isDark: isDark,
             onTap: () {
               final cur = ref.read(themeModeProvider);
-              ref.read(themeModeProvider.notifier).state =
-                  cur == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+              setAppThemeMode(
+                ref,
+                cur == ThemeMode.light ? ThemeMode.dark : ThemeMode.light,
+              );
             },
             child: Icon(
               isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -211,10 +227,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
           const SizedBox(width: 8),
           _TopActionPill(
-            tooltip: s.isHi ? 'कम स्टॉक अलर्ट' : 'Stock Alerts',
+            tooltip: s.isHi ? 'कम स्टॉक अलर्ट' : 'Notifications',
             isDark: isDark,
             badgeCount: lowStockCount,
-            onTap: () => context.push('/stocktake'),
+            onTap: () => context.push('/notifications'),
             child: const Icon(Icons.notifications_none_rounded, size: 19),
           ),
           const SizedBox(width: 14),
@@ -419,128 +435,91 @@ class _KhazanaBottomNavBar extends StatelessWidget {
     required this.onScanTap,
   });
 
-  static const double _barHeight = 62;
-  static const double _scanProtrusion = 14;
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final barBg = isDark ? KhataColors.navDarkBg : KhataColors.lightSurface;
-    final borderColor = isDark
-        ? KhataColors.navDarkBorder
-        : KhataColors.lightBorder;
-    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+    final pillBg = isDark ? KhataColors.darkCard : const Color(0xFFF6F7FA);
+    final pillBorder = isDark
+        ? KhataColors.darkBorder
+        : const Color(0xFFE3E6F0);
 
-    return SizedBox(
-      height: _barHeight + _scanProtrusion + bottomInset,
-      child: Stack(
-        clipBehavior: Clip.none,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 10 + bottomInset),
+      child: Row(
         children: [
-          // Main bottom bar container starting below the protruding top edge of the Scan button
-          Positioned(
-            top: _scanProtrusion,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: DecoratedBox(
+          // Left floating pill containing the 4 tabs (active tab shows icon + label inside capsule)
+          Expanded(
+            child: Container(
+              height: 60,
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: barBg,
-                border: Border(top: BorderSide(color: borderColor, width: 1)),
+                color: pillBg,
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(color: pillBorder, width: 1.1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.36 : 0.08),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: Row(
-                  children: [
-                    _BottomTabButton(
-                      item: destinations[0],
-                      selected: currentIndex == 0,
+              child: Row(
+                children: [
+                  for (int i = 0; i < destinations.length; i++)
+                    _FloatingPillTabItem(
+                      item: destinations[i],
+                      selected: currentIndex == i,
                       isDark: isDark,
-                      onTap: () => onTap(0),
+                      onTap: () => onTap(i),
                     ),
-                    _BottomTabButton(
-                      item: destinations[1],
-                      selected: currentIndex == 1,
-                      isDark: isDark,
-                      onTap: () => onTap(1),
-                    ),
-                    const SizedBox(width: 74),
-                    _BottomTabButton(
-                      item: destinations[2],
-                      selected: currentIndex == 2,
-                      isDark: isDark,
-                      onTap: () => onTap(2),
-                    ),
-                    _BottomTabButton(
-                      item: destinations[3],
-                      selected: currentIndex == 3,
-                      isDark: isDark,
-                      onTap: () => onTap(3),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
+          const SizedBox(width: 10),
 
-          // Center raised circular Scan button matching the Khazana Home screenshot
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Semantics(
-                button: true,
-                label: scanTooltip,
-                child: Tooltip(
-                  message: scanTooltip,
-                  child: Container(
-                    width: 60,
-                    height: 60,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scaffoldBg,
+          // Right detached circular Scan button (replacing the '+' position from reference)
+          Semantics(
+            button: true,
+            label: scanTooltip,
+            child: Tooltip(
+              message: scanTooltip,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFEE483E)
+                          .withOpacity(isDark ? 0.40 : 0.32),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: KhataColors.navIndigo.withOpacity(
-                              isDark ? 0.36 : 0.28,
-                            ),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                  ],
+                ),
+                child: Material(
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  color: Colors.transparent,
+                  child: Ink(
+                    width: 58,
+                    height: 58,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFFF6658), Color(0xFFEC4238)],
                       ),
-                      child: Material(
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        color: Colors.transparent,
-                        child: Ink(
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                KhataColors.navIndigoLight,
-                                KhataColors.navIndigoDeep,
-                              ],
-                            ),
-                          ),
-                          child: InkWell(
-                            onTap: onScanTap,
-                            child: const Center(
-                              child: Icon(
-                                Icons.qr_code_scanner_rounded,
-                                color: Colors.white,
-                                size: 26,
-                              ),
-                            ),
-                          ),
+                    ),
+                    child: InkWell(
+                      onTap: onScanTap,
+                      child: const Center(
+                        child: Icon(
+                          Icons.qr_code_scanner_rounded,
+                          color: Colors.white,
+                          size: 25,
                         ),
                       ),
                     ),
@@ -555,13 +534,13 @@ class _KhazanaBottomNavBar extends StatelessWidget {
   }
 }
 
-class _BottomTabButton extends StatelessWidget {
+class _FloatingPillTabItem extends StatelessWidget {
   final _NavTabItem item;
   final bool selected;
   final bool isDark;
   final VoidCallback onTap;
 
-  const _BottomTabButton({
+  const _FloatingPillTabItem({
     required this.item,
     required this.selected,
     required this.isDark,
@@ -570,34 +549,77 @@ class _BottomTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = isDark
-        ? KhataColors.navIndigoLight
-        : KhataColors.brandIndigo;
-    final inactiveColor = isDark
+    final activeBg = isDark ? const Color(0xFF282D3D) : Colors.white;
+    final activeFg = isDark ? Colors.white : const Color(0xFF141726);
+    final inactiveFg = isDark
         ? KhataColors.navInactive
-        : KhataColors.mutedSlate;
-    final color = selected ? activeColor : inactiveColor;
+        : const Color(0xFF8C92A4);
 
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(selected ? item.selected : item.icon, color: color, size: 22),
-            const SizedBox(height: 3),
-            Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: color,
+    if (selected) {
+      return Flexible(
+        flex: 0,
+        child: Semantics(
+          selected: true,
+          label: item.label,
+          child: Material(
+            color: activeBg,
+            borderRadius: BorderRadius.circular(26),
+            elevation: isDark ? 0 : 1,
+            shadowColor: Colors.black.withOpacity(0.08),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                height: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  border: isDark
+                      ? Border.all(color: const Color(0xFF363C52))
+                      : null,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(item.selected, color: activeFg, size: 21),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: activeFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
+        ),
+      );
+    }
+
+    return Expanded(
+      child: Semantics(
+        selected: false,
+        label: item.label,
+        child: Tooltip(
+          message: item.label,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(26),
+            child: SizedBox(
+              height: double.infinity,
+              child: Center(
+                child: Icon(item.icon, color: inactiveFg, size: 22),
+              ),
+            ),
+          ),
         ),
       ),
     );
