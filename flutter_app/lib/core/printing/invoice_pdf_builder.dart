@@ -456,7 +456,7 @@ class InvoicePdfBuilder {
 
     final headerWidget = isSolidBanner
         ? pw.Container(
-            padding: EdgeInsets.all(isA5 ? 11 : 15),
+            padding: pw.EdgeInsets.all(isA5 ? 11 : 15),
             decoration: pw.BoxDecoration(
               color: primary,
               borderRadius: pw.BorderRadius.circular(8),
@@ -552,7 +552,7 @@ class InvoicePdfBuilder {
             ),
           )
         : pw.Container(
-            padding: EdgeInsets.all(isPillHeader ? 10 : 0),
+            padding: pw.EdgeInsets.all(isPillHeader ? 10 : 0),
             decoration: pw.BoxDecoration(
               color: isPillHeader ? tint : null,
               borderRadius: isPillHeader ? pw.BorderRadius.circular(8) : null,
@@ -691,7 +691,7 @@ class InvoicePdfBuilder {
           )
         : pw.Container(
             margin: const pw.EdgeInsets.only(top: 9),
-            padding: EdgeInsets.all(isA5 ? 7 : 9),
+            padding: pw.EdgeInsets.all(isA5 ? 7 : 9),
             decoration: pw.BoxDecoration(
               color: isClassicBoxed ? PdfColors.white : tint,
               border: pw.Border.all(
