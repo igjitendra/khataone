@@ -258,31 +258,37 @@ class KhataOfflineDb {
   KhataOfflineDb._();
 
   sqf.Database? _db;
+  Future<sqf.Database>? _openingDb;
   final RustCoreNative native = RustCoreNative();
   final _uuid = const Uuid();
 
-  Future<sqf.Database> get db async {
-    if (_db != null) return _db!;
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      sqfliteFfiInit();
-      sqf.databaseFactory = databaseFactoryFfi;
-    }
-    final dir = await getApplicationDocumentsDirectory();
-    final dbPath = p.join(dir.path, 'khataone.db');
-    _db = await sqf.openDatabase(
-      dbPath,
-      version: 1,
-      onConfigure: (database) async {
-        await database.execute('PRAGMA foreign_keys = ON');
-      },
-      onCreate: (database, version) async {
-        await database.execute('''
+  Future<sqf.Database> get db {
+    if (_db != null) return Future.value(_db!);
+    return _openingDb ??= _openAndInitDb();
+  }
+
+  Future<sqf.Database> _openAndInitDb() async {
+    try {
+      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+        sqfliteFfiInit();
+        sqf.databaseFactory = databaseFactoryFfi;
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final dbPath = p.join(dir.path, 'khataone.db');
+      final database = await sqf.openDatabase(
+        dbPath,
+        version: 1,
+        onConfigure: (database) async {
+          await database.execute('PRAGMA foreign_keys = ON');
+        },
+        onCreate: (database, version) async {
+          await database.execute('''
           CREATE TABLE kv_settings (
             key TEXT PRIMARY KEY NOT NULL,
             value TEXT NOT NULL
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE businesses (
             id TEXT PRIMARY KEY NOT NULL,
             name TEXT NOT NULL,
@@ -298,7 +304,7 @@ class KhataOfflineDb {
             setup_completed INTEGER NOT NULL DEFAULT 0
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE products (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -323,7 +329,7 @@ class KhataOfflineDb {
             tiers_json TEXT NOT NULL DEFAULT '[]'
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE parties (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -337,7 +343,7 @@ class KhataOfflineDb {
             loyalty_points INTEGER NOT NULL DEFAULT 0
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE invoices (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -358,7 +364,7 @@ class KhataOfflineDb {
             created_at INTEGER NOT NULL
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE expenses (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -369,7 +375,7 @@ class KhataOfflineDb {
             created_at INTEGER NOT NULL
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE day_closings (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -381,7 +387,7 @@ class KhataOfflineDb {
             created_at INTEGER NOT NULL
           )
         ''');
-        await database.execute('''
+          await database.execute('''
           CREATE TABLE purchase_orders (
             id TEXT PRIMARY KEY NOT NULL,
             business_id TEXT NOT NULL,
@@ -395,71 +401,80 @@ class KhataOfflineDb {
             created_at INTEGER NOT NULL
           )
         ''');
-      },
-    );
-    await _db!.execute('''
-      CREATE TABLE IF NOT EXISTS purchase_orders (
-        id TEXT PRIMARY KEY NOT NULL,
-        business_id TEXT NOT NULL,
-        po_number TEXT NOT NULL,
-        supplier_id TEXT,
-        supplier_name TEXT NOT NULL,
-        status TEXT NOT NULL,
-        total_amount REAL NOT NULL,
-        paid_amount REAL NOT NULL,
-        items_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      )
-    ''');
-    await _db!.execute('''
-      CREATE TABLE IF NOT EXISTS offers (
-        id TEXT PRIMARY KEY NOT NULL,
-        business_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        discount_pct REAL NOT NULL DEFAULT 0.0,
-        min_bill_amount REAL NOT NULL DEFAULT 0.0,
-        is_active INTEGER NOT NULL DEFAULT 1
-      )
-    ''');
-    await _db!.execute('''
-      CREATE TABLE IF NOT EXISTS staff_pins (
-        id TEXT PRIMARY KEY NOT NULL,
-        business_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        role TEXT NOT NULL,
-        pin_hash TEXT NOT NULL,
-        is_active INTEGER NOT NULL DEFAULT 1
-      )
-    ''');
-    await _ensureDefaultWorkspace();
-    return _db!;
+        },
+      );
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS purchase_orders (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          po_number TEXT NOT NULL,
+          supplier_id TEXT,
+          supplier_name TEXT NOT NULL,
+          status TEXT NOT NULL,
+          total_amount REAL NOT NULL,
+          paid_amount REAL NOT NULL,
+          items_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS offers (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          discount_pct REAL NOT NULL DEFAULT 0.0,
+          min_bill_amount REAL NOT NULL DEFAULT 0.0,
+          is_active INTEGER NOT NULL DEFAULT 1
+        )
+      ''');
+      await database.execute('''
+        CREATE TABLE IF NOT EXISTS staff_pins (
+          id TEXT PRIMARY KEY NOT NULL,
+          business_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          role TEXT NOT NULL,
+          pin_hash TEXT NOT NULL,
+          is_active INTEGER NOT NULL DEFAULT 1
+        )
+      ''');
+      await _ensureDefaultWorkspace(database);
+      _db = database;
+      return database;
+    } catch (_) {
+      _openingDb = null;
+      rethrow;
+    }
   }
 
   /// Zero-login instant workspace bootstrap on first launch.
-  Future<void> _ensureDefaultWorkspace() async {
-    final database = _db!;
-    final rows = await database.query('businesses', limit: 1);
-    if (rows.isNotEmpty) return;
-
-    final bizId = _uuid.v4();
-    await database.insert('businesses', {
-      'id': bizId,
-      'name': 'My Shop',
-      'phone': '',
-      'email': '',
-      'address': '',
-      'state_code': '27',
-      'gstin': '',
-      'tax_mode': 'india_gst',
-      'currency_code': 'INR',
-      'currency_symbol': '₹',
-      'upi_id': '',
-      'setup_completed': 0,
-    });
-    await database.insert('kv_settings', {
-      'key': 'active_business_id',
-      'value': bizId,
+  Future<void> _ensureDefaultWorkspace(sqf.Database database) async {
+    await database.transaction((txn) async {
+      final rows = await txn.query('businesses', limit: 1);
+      final String bizId;
+      if (rows.isEmpty) {
+        bizId = _uuid.v4();
+        await txn.insert('businesses', {
+          'id': bizId,
+          'name': 'My Shop',
+          'phone': '',
+          'email': '',
+          'address': '',
+          'state_code': '27',
+          'gstin': '',
+          'tax_mode': 'india_gst',
+          'currency_code': 'INR',
+          'currency_symbol': '₹',
+          'upi_id': '',
+          'setup_completed': 0,
+        }, conflictAlgorithm: sqf.ConflictAlgorithm.ignore);
+      } else {
+        bizId = rows.first['id'] as String;
+      }
+      await txn.insert('kv_settings', {
+        'key': 'active_business_id',
+        'value': bizId,
+      }, conflictAlgorithm: sqf.ConflictAlgorithm.ignore);
     });
   }
 
@@ -470,13 +485,17 @@ class KhataOfflineDb {
       where: 'key = ?',
       whereArgs: ['active_business_id'],
     );
-    final rows = kv.isNotEmpty
+    var rows = kv.isNotEmpty
         ? await database.query(
             'businesses',
             where: 'id = ?',
             whereArgs: [kv.first['value']],
           )
         : await database.query('businesses', limit: 1);
+    if (rows.isEmpty) {
+      await _ensureDefaultWorkspace(database);
+      rows = await database.query('businesses', limit: 1);
+    }
     final r = rows.first;
     return BusinessProfile(
       id: r['id'] as String,
