@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../bridge/khataone_engine.dart';
 import '../../core/models/models.dart';
@@ -1635,25 +1634,27 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         final cfg = await db.getPrinterConfig();
         if (cfg.ip.isNotEmpty) {
           final sent = await _tryThermalLanPrint(db, biz, inv, cfg);
-          if (sent) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Bill ${inv.billNo} printed on thermal printer (${cfg.ip})',
-                  ),
+          if (sent && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Bill ${inv.billNo} printed on thermal printer (${cfg.ip})',
                 ),
-              );
-            }
-            if (mounted && !widget.isEmbedded) Navigator.pop(context);
-            return;
+              ),
+            );
+          } else {
+            await _printPdfReceipt(biz, inv);
           }
+        } else {
+          await _printPdfReceipt(biz, inv);
         }
-        await _printPdfReceipt(biz, inv);
-      } else {
-        await _showSuccessDialog(biz, inv);
       }
-      if (mounted && !widget.isEmbedded) Navigator.pop(context);
+      if (!mounted) return;
+      if (widget.isEmbedded) {
+        await context.push('/invoice-detail', extra: inv);
+      } else {
+        context.pushReplacement('/invoice-detail', extra: inv);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1683,61 +1684,6 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  Future<void> _showSuccessDialog(
-    BusinessProfile biz,
-    InvoiceRecord inv,
-  ) async {
-    final db = ref.read(khataDbProvider);
-    final upiUri = biz.upiId.isNotEmpty
-        ? db.native.buildUpiQr(biz.upiId, biz.name, inv.grandTotal, inv.billNo)
-        : '';
-    final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.check_circle, color: KhataColors.emerald),
-            const SizedBox(width: 8),
-            Text('Bill ${inv.billNo} Saved'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Total: ${biz.currencySymbol}${inv.grandTotal.toStringAsFixed(2)} (${inv.status.toUpperCase()})',
-            ),
-            if (upiUri.isNotEmpty && inv.dueAmount <= 0) ...[
-              const SizedBox(height: 12),
-              QrImageView(data: upiUri, size: 150),
-              const Text('Scan UPI QR to Pay', style: TextStyle(fontSize: 12)),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'done'),
-            child: const Text('Done'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'view'),
-            child: const Text('View Bill'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(ctx, 'print'),
-            icon: const Icon(Icons.print),
-            label: const Text('Print / PDF'),
-          ),
-        ],
-      ),
-    );
-    if (action == 'print') {
-      await _printPdfReceipt(biz, inv);
-    } else if (action == 'view' && mounted) {
-      await context.push('/invoice-detail', extra: inv);
     }
   }
 
