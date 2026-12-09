@@ -243,13 +243,32 @@ Future<void> showTemplatesModalSheet({
                     controller: scrollCtrl,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                     children: [
-                      LiveInvoicePaperPreview(
-                        biz: biz,
-                        inv: inv,
-                        cfg: draft,
-                        extraMeta: extraMeta,
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF1A1E2E)
+                              : const Color(0xFFF3F4F8),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: draft.isThermalPaper
+                                  ? 420
+                                  : (MediaQuery.sizeOf(ctx).height * 0.43)
+                                        .clamp(280.0, 390.0),
+                            ),
+                            child: LiveInvoicePaperPreview(
+                              biz: biz,
+                              inv: inv,
+                              cfg: draft,
+                              extraMeta: extraMeta,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       InkWell(
                         onTap: () => showTemplateColorPickerSheet(
                           context: ctx,
@@ -783,6 +802,139 @@ class LiveInvoicePaperPreview extends StatelessWidget {
 
   String _fmtNum(double v) => v.toStringAsFixed(2);
 
+  double get _fs =>
+      cfg.isThermalPaper ? 1.0 : (cfg.paperSize == 'a5' ? 0.88 : 1.0);
+
+  ({double cgst, double sgst, double igst, String? rateLabel}) _gstSplit() {
+    double cgst = 0;
+    double sgst = 0;
+    double igst = 0;
+    final rates = <double>{};
+    for (final it in inv.items) {
+      cgst += it.cgst;
+      sgst += it.sgst;
+      igst += it.igst;
+      if (it.taxRate > 0) rates.add(it.taxRate);
+    }
+    if (cgst == 0 && sgst == 0 && igst == 0 && inv.taxTotal > 0) {
+      cgst = inv.taxTotal / 2;
+      sgst = inv.taxTotal / 2;
+    }
+    String? rateLabel;
+    if (rates.length == 1) {
+      final r = rates.first;
+      rateLabel = r % 1 == 0 ? '${r.toInt()}%' : '${r.toStringAsFixed(1)}%';
+    }
+    return (cgst: cgst, sgst: sgst, igst: igst, rateLabel: rateLabel);
+  }
+
+  String _halfRateLabel(String? fullLabel) {
+    if (fullLabel == null) return '';
+    final raw = double.tryParse(fullLabel.replaceAll('%', ''));
+    if (raw == null || raw <= 0) return '';
+    final half = raw / 2;
+    return half % 1 == 0 ? ' ${half.toInt()}%' : ' ${half.toStringAsFixed(1)}%';
+  }
+
+  /// Generates consistent Subtotal, Discount, CGST/SGST or IGST, and Round off rows.
+  List<Widget> _buildSummaryChargeRows(
+    String sym, {
+    bool showCurrency = true,
+    bool useTaxableLabel = false,
+    bool includeTax = true,
+    double fontSize = 10.0,
+    double boldSize = 11.5,
+  }) {
+    final cur = showCurrency ? sym : '';
+    final split = _gstSplit();
+    final rows = <Widget>[
+      _pRow(
+        useTaxableLabel && inv.taxTotal > 0 ? 'Taxable value' : 'Subtotal',
+        '$cur${_fmtNum(inv.subtotal)}',
+        fontSize: fontSize,
+        boldSize: boldSize,
+      ),
+    ];
+    if (inv.discountTotal > 0.004) {
+      rows.add(
+        _pRow(
+          'Discount',
+          '-$cur${_fmtNum(inv.discountTotal)}',
+          fontSize: fontSize,
+          boldSize: boldSize,
+        ),
+      );
+    }
+    if (includeTax && cfg.showTaxBreakup && inv.taxTotal > 0.004) {
+      if (split.igst > 0.004) {
+        final suf = split.rateLabel != null ? ' ${split.rateLabel}' : '';
+        rows.add(
+          _pRow(
+            'IGST$suf',
+            '$cur${_fmtNum(split.igst)}',
+            fontSize: fontSize,
+            boldSize: boldSize,
+          ),
+        );
+      } else {
+        final half = _halfRateLabel(split.rateLabel);
+        rows.addAll([
+          _pRow(
+            'CGST$half',
+            '$cur${_fmtNum(split.cgst)}',
+            fontSize: fontSize,
+            boldSize: boldSize,
+          ),
+          _pRow(
+            'SGST$half',
+            '$cur${_fmtNum(split.sgst)}',
+            fontSize: fontSize,
+            boldSize: boldSize,
+          ),
+        ]);
+      }
+    }
+    if (inv.roundOff.abs() >= 0.005) {
+      final sign = inv.roundOff >= 0 ? '+' : '-';
+      rows.add(
+        _pRow(
+          'Round off',
+          '$sign$cur${_fmtNum(inv.roundOff.abs())}',
+          fontSize: fontSize,
+          boldSize: boldSize,
+        ),
+      );
+    }
+    return rows;
+  }
+
+  /// Draws continuous vertical column dividers in sparse boxed/grid A4/A5 tables.
+  Widget _buildVerticalFillerColumns(
+    List<({int flex, Color? bg, bool showRight})> cols,
+    Color borderCol,
+  ) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 28),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final c in cols)
+            Expanded(
+              flex: c.flex,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: c.bg,
+                  border: c.showRight
+                      ? Border(right: BorderSide(color: borderCol))
+                      : null,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sym = biz.currencySymbol;
@@ -791,6 +943,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     final accent = cfg.effectiveAccent;
     final tint = cfg.effectiveTint;
     final isThermal = cfg.isThermalPaper;
+    final isA5 = cfg.paperSize == 'a5';
 
     final isGridLayout = look.motif == InvoiceLookMotif.grid;
     final isTraditionalLayout = look.motif == InvoiceLookMotif.traditionalBoxed;
@@ -836,32 +989,22 @@ class LiveInvoicePaperPreview extends StatelessWidget {
           )
         : '';
 
-    final paperWidget = Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(isThermal ? 8 : 12),
-        border: Border.all(color: const Color(0xFFE0E3EE), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.07),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(isThermal ? 12 : 14),
-        child: DefaultTextStyle(
-          style: TextStyle(
-            color: Colors.black87,
-            fontSize: 9.5,
-            fontFamily: isThermal ? 'monospace' : 'Inter',
-          ),
-          child: isThermal
-              ? _buildThermalBody(sym, dtStr, totalQtyStr, hasLogo, upiData)
-              : (isTraditionalLayout
-                    ? _buildTraditionalBoxed(
+    final bodyContent = isThermal
+        ? _buildThermalBody(sym, dtStr, totalQtyStr, hasLogo, upiData)
+        : (isTraditionalLayout
+              ? _buildTraditionalBoxed(
+                  sym,
+                  dtStr,
+                  dueStr,
+                  primary,
+                  tint,
+                  hasLogo,
+                  upiData,
+                  totalQtyStr,
+                  hsnRows,
+                )
+              : (isGridLayout
+                    ? _buildGridLayout(
                         sym,
                         dtStr,
                         dueStr,
@@ -870,57 +1013,114 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         hasLogo,
                         upiData,
                         totalQtyStr,
-                        hsnRows,
                       )
-                    : (isGridLayout
-                          ? _buildGridLayout(
-                              sym,
-                              dtStr,
-                              dueStr,
-                              primary,
-                              tint,
-                              hasLogo,
-                              upiData,
-                              totalQtyStr,
-                            )
-                          : _buildModernOrClean(
-                              sym: sym,
-                              dtStr: dtStr,
-                              dueStr: dueStr,
-                              primary: isMonochromeLayout
-                                  ? const Color(0xFF111827)
-                                  : primary,
-                              accent: isMonochromeLayout
-                                  ? const Color(0xFF111827)
-                                  : accent,
-                              tint: isMonochromeLayout
-                                  ? const Color(0xFFF3F4F6)
-                                  : tint,
-                              isBanner: isBanner,
-                              isBoldDarkHeader: isBoldDarkHeader,
-                              isClassic: isClassic,
-                              isMinimal: isMinimal,
-                              isFresh: isFresh,
-                              isDoubleFrame: isDoubleFrame,
-                              isPillHeader: isPillHeader,
-                              isMonochrome: isMonochromeLayout,
-                              hasLogo: hasLogo,
-                              upiData: upiData,
-                              totalQtyStr: totalQtyStr,
-                              taxRates: taxRates,
-                            ))),
-        ),
-      ),
-    );
+                    : _buildModernOrClean(
+                        sym: sym,
+                        dtStr: dtStr,
+                        dueStr: dueStr,
+                        primary: isMonochromeLayout
+                            ? const Color(0xFF111827)
+                            : primary,
+                        accent: isMonochromeLayout
+                            ? const Color(0xFF111827)
+                            : accent,
+                        tint: isMonochromeLayout
+                            ? const Color(0xFFF3F4F6)
+                            : tint,
+                        isBanner: isBanner,
+                        isBoldDarkHeader: isBoldDarkHeader,
+                        isClassic: isClassic,
+                        isMinimal: isMinimal,
+                        isFresh: isFresh,
+                        isDoubleFrame: isDoubleFrame,
+                        isPillHeader: isPillHeader,
+                        isMonochrome: isMonochromeLayout,
+                        hasLogo: hasLogo,
+                        upiData: upiData,
+                        totalQtyStr: totalQtyStr,
+                        taxRates: taxRates,
+                      )));
+
     if (isThermal) {
       return Center(
         child: SizedBox(
           width: cfg.paperSize == '58mm' ? 215.0 : 260.0,
-          child: paperWidget,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFE0E3EE), width: 1.0),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.07),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: DefaultTextStyle(
+                style: const TextStyle(
+                  color: Colors.black87,
+                  fontSize: 9.5,
+                  fontFamily: 'monospace',
+                ),
+                child: bodyContent,
+              ),
+            ),
+          ),
         ),
       );
     }
-    return paperWidget;
+
+    // Standard 72-dpi PostScript points: A4 = 595x842 (210/297), A5 = 420x595 (148/210)
+    final double canvasW = isA5 ? 420.0 : 595.0;
+    final double canvasH = isA5 ? 595.0 : 842.0;
+    final double paperPad = isA5 ? 16.0 : 24.0;
+
+    return Center(
+      child: InteractiveViewer(
+        minScale: 1.0,
+        maxScale: 3.0,
+        panEnabled: false,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          alignment: Alignment.topCenter,
+          child: Container(
+            width: canvasW,
+            constraints: BoxConstraints(minHeight: canvasH),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFDDE1ED), width: 1.2),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: IntrinsicHeight(
+              child: Padding(
+                padding: EdgeInsets.all(paperPad),
+                child: DefaultTextStyle(
+                  style: TextStyle(
+                    color: Colors.black87,
+                    fontSize: 10.5 * _fs,
+                    fontFamily: 'Inter',
+                  ),
+                  child: bodyContent,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildThermalBody(
@@ -1109,16 +1309,13 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             Expanded(
               flex: 7,
               child: Column(
-                children: [
-                  _pRow(
-                    inv.taxTotal > 0 ? 'Taxable value' : 'Subtotal',
-                    _fmtNum(inv.subtotal),
-                  ),
-                  if (cfg.showTaxBreakup && inv.taxTotal > 0) ...[
-                    _pRow('CGST', _fmtNum(inv.taxTotal / 2)),
-                    _pRow('SGST', _fmtNum(inv.taxTotal / 2)),
-                  ],
-                ],
+                children: _buildSummaryChargeRows(
+                  sym,
+                  showCurrency: false,
+                  useTaxableLabel: true,
+                  fontSize: 8.0,
+                  boldSize: 9.0,
+                ),
               ),
             ),
           ],
@@ -1173,6 +1370,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     required String totalQtyStr,
     required List<TaxRateSummary> taxRates,
   }) {
+    final s = _fs;
     final headerBg = isBoldDarkHeader
         ? const Color(0xFF111827)
         : (isBanner ? primary : (isPillHeader ? tint : null));
@@ -1184,11 +1382,11 @@ class LiveInvoicePaperPreview extends StatelessWidget {
       children: [
         // Top Header Card / Strip
         Container(
-          padding: EdgeInsets.all(isBanner || isPillHeader ? 12 : 6),
+          padding: EdgeInsets.all((isBanner || isPillHeader ? 16 : 10) * s),
           decoration: BoxDecoration(
             color: headerBg,
             borderRadius: (isBanner || isPillHeader)
-                ? BorderRadius.circular(8)
+                ? BorderRadius.circular(10 * s)
                 : null,
             border: (isBanner || isPillHeader)
                 ? (isPillHeader ? Border.all(color: accent) : null)
@@ -1207,12 +1405,12 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             children: [
               if (hasLogo)
                 Container(
-                  width: 30,
-                  height: 30,
-                  margin: const EdgeInsets.only(right: 8),
+                  width: 40 * s,
+                  height: 40 * s,
+                  margin: EdgeInsets.only(right: 10 * s),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8 * s),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: SafeShopLogo(
@@ -1229,7 +1427,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     Text(
                       biz.name,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 17.0 * s,
                         fontWeight: FontWeight.w800,
                         color: headerFg,
                       ),
@@ -1239,7 +1437,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         biz.address,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 7.5, color: headerSub),
+                        style: TextStyle(fontSize: 9.8 * s, color: headerSub),
                       ),
                     if (biz.phone.isNotEmpty || biz.email.isNotEmpty)
                       Text(
@@ -1247,13 +1445,13 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                           if (biz.phone.isNotEmpty) 'Ph: ${biz.phone}',
                           if (biz.email.isNotEmpty) biz.email,
                         ].join(' • '),
-                        style: TextStyle(fontSize: 7.5, color: headerSub),
+                        style: TextStyle(fontSize: 9.8 * s, color: headerSub),
                       ),
                     if (cfg.showGstin && biz.gstin.isNotEmpty)
                       Text(
-                        'GSTIN: ${biz.gstin}',
+                        'GSTIN: ${biz.gstin}${biz.stateCode.isNotEmpty ? ' (State ${biz.stateCode})' : ''}',
                         style: TextStyle(
-                          fontSize: 7.5,
+                          fontSize: 9.8 * s,
                           fontWeight: FontWeight.w700,
                           color: headerFg,
                         ),
@@ -1261,7 +1459,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 12 * s),
               Expanded(
                 flex: 5,
                 child: Column(
@@ -1270,7 +1468,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     Text(
                       _headingText(),
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 14.5 * s,
                         fontWeight: FontWeight.w800,
                         color: isBanner
                             ? Colors.white
@@ -1279,32 +1477,41 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     ),
                     Text(
                       'Invoice no. ${inv.billNo}',
-                      style: TextStyle(fontSize: 7.5, color: headerFg),
+                      style: TextStyle(
+                        fontSize: 10.0 * s,
+                        fontWeight: FontWeight.w600,
+                        color: headerFg,
+                      ),
                     ),
                     Text(
                       'Date $dtStr',
-                      style: TextStyle(fontSize: 7.5, color: headerSub),
+                      style: TextStyle(fontSize: 9.8 * s, color: headerSub),
                     ),
                     if (biz.taxMode == TaxMode.indiaGst)
                       Text(
                         'Reverse charge: ${extraMeta.reverseCharge ? 'Yes' : 'No'}',
-                        style: TextStyle(fontSize: 7, color: headerSub),
+                        style: TextStyle(fontSize: 9.2 * s, color: headerSub),
                       ),
                     if (extraMeta.poNumber.isNotEmpty)
                       Text(
                         'PO: ${extraMeta.poNumber}',
-                        style: TextStyle(fontSize: 7, color: headerSub),
+                        style: TextStyle(fontSize: 9.2 * s, color: headerSub),
                       ),
                     if (extraMeta.vehicleNo.isNotEmpty)
                       Text(
                         'Vehicle no.: ${extraMeta.vehicleNo}',
-                        style: TextStyle(fontSize: 7, color: headerSub),
+                        style: TextStyle(fontSize: 9.2 * s, color: headerSub),
+                      ),
+                    if (extraMeta.transporterName.isNotEmpty)
+                      Text(
+                        'Transporter: ${extraMeta.transporterName}',
+                        style: TextStyle(fontSize: 9.2 * s, color: headerSub),
                       ),
                     if (dueStr.isNotEmpty)
                       Text(
                         'Due by $dueStr',
                         style: TextStyle(
-                          fontSize: 7.5,
+                          fontSize: 9.8 * s,
                           fontWeight: FontWeight.w700,
                           color: headerFg,
                         ),
@@ -1315,15 +1522,15 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 14 * s),
 
         // BILL TO & SHIP TO Row (Fresh wraps in soft tint card)
         Container(
-          padding: isFresh ? const EdgeInsets.all(8) : EdgeInsets.zero,
+          padding: isFresh ? EdgeInsets.all(10 * s) : EdgeInsets.zero,
           decoration: isFresh
               ? BoxDecoration(
                   color: tint,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8 * s),
                 )
               : null,
           child: Row(
@@ -1336,15 +1543,16 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     Text(
                       'BILL TO',
                       style: TextStyle(
-                        fontSize: 7.2,
+                        fontSize: 9.2 * s,
                         fontWeight: FontWeight.w800,
                         color: isMonochrome ? Colors.black54 : primary,
                       ),
                     ),
+                    SizedBox(height: 2 * s),
                     Text(
                       inv.partyName,
-                      style: const TextStyle(
-                        fontSize: 9,
+                      style: TextStyle(
+                        fontSize: 12.0 * s,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1360,17 +1568,18 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                       Text(
                         'SHIP TO',
                         style: TextStyle(
-                          fontSize: 7.2,
+                          fontSize: 9.2 * s,
                           fontWeight: FontWeight.w800,
                           color: isMonochrome ? Colors.black54 : primary,
                         ),
                       ),
+                      SizedBox(height: 2 * s),
                       if (extraMeta.shipToName.isNotEmpty)
                         Text(
                           extraMeta.shipToName,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            fontSize: 8.5,
+                          style: TextStyle(
+                            fontSize: 11.5 * s,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1378,8 +1587,8 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         Text(
                           extraMeta.shipToAddress,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            fontSize: 7.2,
+                          style: TextStyle(
+                            fontSize: 9.5 * s,
                             color: Colors.black54,
                           ),
                         ),
@@ -1389,7 +1598,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 14 * s),
 
         // Table Header (Modern/B&W filled vs Classic subtle grey vs Minimal hairline rules)
         Container(
@@ -1410,7 +1619,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   )
                 : null,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4.5),
+          padding: EdgeInsets.symmetric(horizontal: 8 * s, vertical: 7 * s),
           child: DefaultTextStyle.merge(
             style: TextStyle(
               color: (isClassic || isMinimal || isFresh)
@@ -1419,80 +1628,80 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const SizedBox(
-                  width: 14,
+                SizedBox(
+                  width: 24 * s,
                   child: Text(
                     '#',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 7.8,
+                      fontSize: 10.0 * s,
                     ),
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   flex: 4,
                   child: Text(
                     'Item',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 7.8,
+                      fontSize: 10.0 * s,
                     ),
                   ),
                 ),
                 if (cfg.showHsn)
-                  const Expanded(
+                  Expanded(
                     flex: 2,
                     child: Text(
                       'HSN/SAC',
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 7.5,
+                        fontSize: 9.5 * s,
                       ),
                     ),
                   ),
-                const Expanded(
+                Expanded(
                   flex: 2,
                   child: Text(
                     'Qty',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 7.8,
+                      fontSize: 10.0 * s,
                     ),
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   flex: 2,
                   child: Text(
                     'Rate',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 7.8,
+                      fontSize: 10.0 * s,
                     ),
                   ),
                 ),
                 if (cfg.showTaxBreakup)
-                  const Expanded(
+                  Expanded(
                     flex: 2,
                     child: Text(
                       'GST',
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 7.8,
+                        fontSize: 10.0 * s,
                       ),
                     ),
                   ),
-                const Expanded(
+                Expanded(
                   flex: 2,
                   child: Text(
                     'Amount',
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 7.8,
+                      fontSize: 10.0 * s,
                     ),
                   ),
                 ),
@@ -1502,7 +1711,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
         ),
         for (int i = 0; i < inv.items.length; i++)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3.5),
+            padding: EdgeInsets.symmetric(horizontal: 8 * s, vertical: 6.5 * s),
             decoration: BoxDecoration(
               color: isFresh && i.isOdd ? tint.withOpacity(0.55) : null,
               border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
@@ -1510,19 +1719,16 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 14,
-                  child: Text(
-                    '${i + 1}',
-                    style: const TextStyle(fontSize: 7.8),
-                  ),
+                  width: 24 * s,
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 10.0 * s)),
                 ),
                 Expanded(
                   flex: 4,
                   child: Text(
                     inv.items[i].name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 7.8),
+                    style: TextStyle(fontSize: 10.0 * s),
                   ),
                 ),
                 if (cfg.showHsn)
@@ -1531,7 +1737,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     child: Text(
                       inv.items[i].hsnCode.isEmpty ? '-' : inv.items[i].hsnCode,
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 7.5),
+                      style: TextStyle(fontSize: 9.5 * s),
                     ),
                   ),
                 Expanded(
@@ -1539,15 +1745,15 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   child: Text(
                     '${inv.items[i].qty.toStringAsFixed(0)} ${inv.items[i].unit}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 7.5),
+                    style: TextStyle(fontSize: 9.8 * s),
                   ),
                 ),
                 Expanded(
                   flex: 2,
                   child: Text(
-                    '$sym${inv.items[i].unitPrice.toStringAsFixed(0)}',
+                    '$sym${inv.items[i].unitPrice.toStringAsFixed(2)}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 7.5),
+                    style: TextStyle(fontSize: 9.8 * s),
                   ),
                 ),
                 if (cfg.showTaxBreakup)
@@ -1558,7 +1764,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                           ? '${inv.items[i].taxRate.toStringAsFixed(0)}%'
                           : '-',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 7.5),
+                      style: TextStyle(fontSize: 9.5 * s),
                     ),
                   ),
                 Expanded(
@@ -1566,8 +1772,8 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   child: Text(
                     '$sym${_fmtNum(inv.items[i].lineTotal)}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontSize: 7.8,
+                    style: TextStyle(
+                      fontSize: 10.0 * s,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1575,7 +1781,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(height: 10),
+        SizedBox(height: 16 * s),
 
         // Lower 2-Column Block: Left (Words, Tax Table, Bank + QR, Terms) | Right (Totals + Signature)
         Row(
@@ -1588,27 +1794,27 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                 children: [
                   Text(
                     'In words: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
-                    style: const TextStyle(
-                      fontSize: 7.5,
+                    style: TextStyle(
+                      fontSize: 9.8 * s,
                       fontStyle: FontStyle.italic,
                       color: Colors.black54,
                     ),
                   ),
                   if (cfg.showTaxBreakup && taxRates.isNotEmpty) ...[
-                    const SizedBox(height: 6),
+                    SizedBox(height: 10 * s),
                     Container(
                       color: primary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2.5,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 6 * s,
+                        vertical: 4 * s,
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Expanded(
                             child: Text(
                               'Tax rate',
                               style: TextStyle(
-                                fontSize: 6.8,
+                                fontSize: 9.0 * s,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -1619,7 +1825,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                               'Taxable',
                               textAlign: TextAlign.right,
                               style: TextStyle(
-                                fontSize: 6.8,
+                                fontSize: 9.0 * s,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -1630,7 +1836,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                               'GST',
                               textAlign: TextAlign.right,
                               style: TextStyle(
-                                fontSize: 6.8,
+                                fontSize: 9.0 * s,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -1641,9 +1847,9 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     ),
                     for (final tr in taxRates)
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6 * s,
+                          vertical: 3.5 * s,
                         ),
                         decoration: BoxDecoration(
                           border: Border(
@@ -1655,21 +1861,21 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 '${tr.taxRate.toStringAsFixed(0)}%',
-                                style: const TextStyle(fontSize: 6.8),
+                                style: TextStyle(fontSize: 9.0 * s),
                               ),
                             ),
                             Expanded(
                               child: Text(
                                 '$sym${_fmtNum(tr.taxableValue)}',
                                 textAlign: TextAlign.right,
-                                style: const TextStyle(fontSize: 6.8),
+                                style: TextStyle(fontSize: 9.0 * s),
                               ),
                             ),
                             Expanded(
                               child: Text(
                                 '$sym${_fmtNum(tr.totalTax)}',
                                 textAlign: TextAlign.right,
-                                style: const TextStyle(fontSize: 6.8),
+                                style: TextStyle(fontSize: 9.0 * s),
                               ),
                             ),
                           ],
@@ -1678,48 +1884,49 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   ],
                   if (biz.hasBankDetails ||
                       (cfg.showUpiQr && upiData.isNotEmpty)) ...[
-                    const SizedBox(height: 6),
+                    SizedBox(height: 10 * s),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (biz.hasBankDetails)
                           Expanded(
                             child: Container(
-                              padding: const EdgeInsets.all(5),
+                              padding: EdgeInsets.all(8 * s),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF8F9FC),
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(6 * s),
                                 border: Border.all(color: Colors.grey.shade300),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
+                                  Text(
                                     'BANK DETAILS',
                                     style: TextStyle(
-                                      fontSize: 6.5,
+                                      fontSize: 8.8 * s,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
+                                  SizedBox(height: 2 * s),
                                   if (biz.bankHolder.isNotEmpty)
                                     Text(
                                       'Name: ${biz.bankHolder}',
-                                      style: const TextStyle(fontSize: 6.5),
+                                      style: TextStyle(fontSize: 8.8 * s),
                                     ),
                                   if (biz.bankAccountNo.isNotEmpty)
                                     Text(
                                       'A/c: ${biz.bankAccountNo}',
-                                      style: const TextStyle(fontSize: 6.5),
+                                      style: TextStyle(fontSize: 8.8 * s),
                                     ),
                                   if (biz.bankIfsc.isNotEmpty)
                                     Text(
                                       'IFSC: ${biz.bankIfsc}',
-                                      style: const TextStyle(fontSize: 6.5),
+                                      style: TextStyle(fontSize: 8.8 * s),
                                     ),
                                   if (biz.bankName.isNotEmpty)
                                     Text(
                                       biz.bankName,
-                                      style: const TextStyle(fontSize: 6.5),
+                                      style: TextStyle(fontSize: 8.8 * s),
                                     ),
                                 ],
                               ),
@@ -1728,24 +1935,29 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         if (biz.hasBankDetails &&
                             cfg.showUpiQr &&
                             upiData.isNotEmpty)
-                          const SizedBox(width: 6),
+                          SizedBox(width: 8 * s),
                         if (cfg.showUpiQr && upiData.isNotEmpty)
                           Container(
-                            padding: const EdgeInsets.all(4),
+                            padding: EdgeInsets.all(6 * s),
                             decoration: BoxDecoration(
                               border: Border.all(color: Colors.grey.shade300),
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(6 * s),
                             ),
                             child: Column(
                               children: [
-                                QrImageView(
-                                  data: upiData,
-                                  size: 38,
-                                  padding: EdgeInsets.zero,
+                                SizedBox(
+                                  width: 56 * s,
+                                  height: 56 * s,
+                                  child: QrImageView(
+                                    data: upiData,
+                                    size: 56 * s,
+                                    padding: EdgeInsets.zero,
+                                  ),
                                 ),
+                                SizedBox(height: 2 * s),
                                 Text(
                                   'Scan to pay $sym${_fmtNum(inv.grandTotal)}',
-                                  style: const TextStyle(fontSize: 6),
+                                  style: TextStyle(fontSize: 8.0 * s),
                                 ),
                               ],
                             ),
@@ -1755,20 +1967,21 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   ],
                   if (extraMeta.terms.isNotEmpty ||
                       extraMeta.notes.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    const Text(
+                    SizedBox(height: 10 * s),
+                    Text(
                       'TERMS & CONDITIONS',
                       style: TextStyle(
-                        fontSize: 6.5,
+                        fontSize: 8.8 * s,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    SizedBox(height: 2 * s),
                     Text(
                       extraMeta.terms.isNotEmpty
                           ? extraMeta.terms
                           : extraMeta.notes,
-                      style: const TextStyle(
-                        fontSize: 6.5,
+                      style: TextStyle(
+                        fontSize: 8.8 * s,
                         color: Colors.black54,
                       ),
                     ),
@@ -1776,7 +1989,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 16 * s),
             Expanded(
               flex: 5,
               child: Column(
@@ -1784,25 +1997,24 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                 children: [
                   Text(
                     'Items: ${inv.items.length} · Qty: $totalQtyStr',
-                    style: const TextStyle(fontSize: 7, color: Colors.black54),
+                    style: TextStyle(fontSize: 9.5 * s, color: Colors.black54),
                   ),
-                  _pRow('Subtotal', '$sym${_fmtNum(inv.subtotal)}'),
-                  if (inv.discountTotal > 0)
-                    _pRow('Discount', '-$sym${_fmtNum(inv.discountTotal)}'),
-                  if (cfg.showTaxBreakup && inv.taxTotal > 0) ...[
-                    _pRow('CGST', '$sym${_fmtNum(inv.taxTotal / 2)}'),
-                    _pRow('SGST', '$sym${_fmtNum(inv.taxTotal / 2)}'),
-                  ],
-                  const Divider(height: 6, color: Colors.black54),
+                  SizedBox(height: 2 * s),
+                  ..._buildSummaryChargeRows(
+                    sym,
+                    fontSize: 10.0 * s,
+                    boldSize: 12.0 * s,
+                  ),
+                  const Divider(height: 8, color: Colors.black54),
                   if (isBoldDarkHeader || isFresh)
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 8 * s,
+                        vertical: 6 * s,
                       ),
                       decoration: BoxDecoration(
                         color: isBoldDarkHeader ? primary : tint,
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(6 * s),
                         border: isFresh
                             ? Border.all(color: primary, width: 0.9)
                             : null,
@@ -1812,6 +2024,8 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         '$sym${_fmtNum(inv.grandTotal)}',
                         bold: true,
                         color: isBoldDarkHeader ? Colors.white : primary,
+                        fontSize: 10.0 * s,
+                        boldSize: 12.5 * s,
                       ),
                     )
                   else
@@ -1820,43 +2034,63 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                       '$sym${_fmtNum(inv.grandTotal)}',
                       bold: true,
                       color: Colors.black87,
+                      fontSize: 10.0 * s,
+                      boldSize: 12.5 * s,
                     ),
-                  const Divider(height: 6, color: Colors.black54),
-                  _pRow('Paid by', formatPaymentLabel(inv.paymentModes)),
+                  const Divider(height: 8, color: Colors.black54),
+                  _pRow(
+                    'Paid by',
+                    formatPaymentLabel(inv.paymentModes),
+                    fontSize: 9.8 * s,
+                    boldSize: 11.0 * s,
+                  ),
                   if (inv.dueAmount > 0)
                     _pRow(
                       'Balance due',
                       '$sym${_fmtNum(inv.dueAmount)}',
                       bold: true,
+                      fontSize: 9.8 * s,
+                      boldSize: 11.0 * s,
                     ),
                   if (cfg.showSignature) ...[
-                    const SizedBox(height: 16),
-                    Column(
-                      children: [
-                        Text(
-                          'For ${biz.name}',
-                          style: const TextStyle(
-                            fontSize: 7.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        if (extraMeta.signatureText.isNotEmpty)
+                    SizedBox(height: 24 * s),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
                           Text(
-                            extraMeta.signatureText,
-                            style: const TextStyle(
-                              fontSize: 8.5,
-                              fontStyle: FontStyle.italic,
+                            'For ${biz.name}',
+                            style: TextStyle(
+                              fontSize: 10.0 * s,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                        Container(width: 78, height: 1, color: Colors.black38),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Authorised signatory',
-                          style: TextStyle(fontSize: 7, color: Colors.black54),
-                        ),
-                      ],
+                          SizedBox(height: 18 * s),
+                          if (extraMeta.signatureText.isNotEmpty)
+                            Text(
+                              extraMeta.signatureText,
+                              style: TextStyle(
+                                fontSize: 11.5 * s,
+                                fontStyle: FontStyle.italic,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          Container(
+                            width: 110 * s,
+                            height: 1,
+                            color: Colors.black38,
+                          ),
+                          SizedBox(height: 3 * s),
+                          Text(
+                            'Authorised signatory',
+                            style: TextStyle(
+                              fontSize: 9.2 * s,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -1864,12 +2098,13 @@ class LiveInvoicePaperPreview extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: 28 * s),
         Text(
           cfg.footerNote,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 7.5, color: Colors.black54),
+          style: TextStyle(fontSize: 9.8 * s, color: Colors.black54),
         ),
+        const Spacer(),
       ],
     );
   }
@@ -1885,214 +2120,259 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     String upiData,
     String totalQtyStr,
   ) {
-    final borderCol = Colors.grey.shade500;
+    final s = _fs;
+    final borderCol = Colors.grey.shade600;
+    final gridCols = <({int flex, Color? bg, bool showRight})>[
+      (flex: 1, bg: null, showRight: true),
+      (flex: 4, bg: null, showRight: true),
+      if (cfg.showHsn) (flex: 2, bg: null, showRight: true),
+      (flex: 2, bg: null, showRight: true),
+      (flex: 2, bg: tint, showRight: true),
+      if (cfg.showTaxBreakup) (flex: 2, bg: null, showRight: true),
+      (flex: 3, bg: tint, showRight: false),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
           child: Text(
-            'Tax Invoice',
+            _headingText(),
             style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
-              color: Colors.black87,
+              fontSize: 12.5 * s,
+              fontWeight: FontWeight.w800,
+              color: primary,
             ),
           ),
         ),
-        const SizedBox(height: 4),
-        Container(
-          decoration: BoxDecoration(border: Border.all(color: borderCol)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Shop Banner inside Grid box
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: borderCol)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      biz.name.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (biz.address.isNotEmpty)
-                      Text(biz.address, style: const TextStyle(fontSize: 7.2)),
-                    if (cfg.showGstin && biz.gstin.isNotEmpty)
-                      Text(
-                        'GSTIN: ${biz.gstin}',
-                        style: const TextStyle(
-                          fontSize: 7.2,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              // Bill To / Ship To left | Invoice Meta right
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            right: BorderSide(color: borderCol),
-                            bottom: BorderSide(color: borderCol),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Bill to',
-                              style: TextStyle(
-                                fontSize: 7,
-                                color: Colors.black54,
-                              ),
-                            ),
-                            Text(
-                              inv.partyName,
-                              style: const TextStyle(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            if (extraMeta.shipToName.isNotEmpty) ...[
-                              const Divider(height: 8),
-                              const Text(
-                                'Ship to',
-                                style: TextStyle(
-                                  fontSize: 7,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                              Text(
-                                extraMeta.shipToName,
-                                style: const TextStyle(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 5,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: borderCol)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _pRow('Invoice no.', inv.billNo),
-                            _pRow('Date', dtStr),
-                            if (extraMeta.poNumber.isNotEmpty)
-                              _pRow('P.O. number', extraMeta.poNumber),
-                            _pRow(
-                              'Reverse charge',
-                              extraMeta.reverseCharge ? 'Yes' : 'No',
-                            ),
-                            if (dueStr.isNotEmpty) _pRow('Due by', dueStr),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Grid Table Header (with shaded Taxable/TOTAL cols)
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F8),
-                  border: Border(bottom: BorderSide(color: borderCol)),
-                ),
-                child: Row(
-                  children: [
-                    _gCell('Sl', flex: 1, bold: true, borderCol: borderCol),
-                    _gCell(
-                      'Description',
-                      flex: 4,
-                      bold: true,
-                      borderCol: borderCol,
-                    ),
-                    if (cfg.showHsn)
-                      _gCell('HSN', flex: 2, bold: true, borderCol: borderCol),
-                    _gCell(
-                      'Qty',
-                      flex: 2,
-                      bold: true,
-                      align: TextAlign.right,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'Rate',
-                      flex: 2,
-                      bold: true,
-                      align: TextAlign.right,
-                      bg: tint,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'TOTAL',
-                      flex: 3,
-                      bold: true,
-                      align: TextAlign.right,
-                      bg: tint,
-                      borderCol: borderCol,
-                      showRight: false,
-                    ),
-                  ],
-                ),
-              ),
-              for (int i = 0; i < inv.items.length; i++)
+        SizedBox(height: 6 * s),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(border: Border.all(color: borderCol)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Shop Banner inside Grid box
                 Container(
+                  padding: EdgeInsets.all(10 * s),
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: borderCol)),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _gCell('${i + 1}', flex: 1, borderCol: borderCol),
-                      _gCell(inv.items[i].name, flex: 4, borderCol: borderCol),
+                      if (hasLogo)
+                        Container(
+                          width: 34 * s,
+                          height: 34 * s,
+                          margin: EdgeInsets.only(right: 10 * s),
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6 * s),
+                          ),
+                          child: SafeShopLogo(
+                            logoPath: biz.logoPath,
+                            fit: BoxFit.cover,
+                            fallback: const SizedBox.shrink(),
+                          ),
+                        ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              biz.name.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 14.5 * s,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (biz.address.isNotEmpty)
+                              Text(
+                                biz.address,
+                                style: TextStyle(fontSize: 9.5 * s),
+                              ),
+                            if (biz.phone.isNotEmpty || biz.email.isNotEmpty)
+                              Text(
+                                [
+                                  if (biz.phone.isNotEmpty) 'Ph: ${biz.phone}',
+                                  if (biz.email.isNotEmpty) biz.email,
+                                ].join(' • '),
+                                style: TextStyle(fontSize: 9.2 * s),
+                              ),
+                            if (cfg.showGstin && biz.gstin.isNotEmpty)
+                              Text(
+                                'GSTIN: ${biz.gstin}${biz.stateCode.isNotEmpty ? ' • State: ${biz.stateCode}' : ''}',
+                                style: TextStyle(
+                                  fontSize: 9.5 * s,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Bill To / Ship To left | Invoice Meta right
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: Container(
+                          padding: EdgeInsets.all(8 * s),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              right: BorderSide(color: borderCol),
+                              bottom: BorderSide(color: borderCol),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Bill to',
+                                style: TextStyle(
+                                  fontSize: 8.8 * s,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                              Text(
+                                inv.partyName,
+                                style: TextStyle(
+                                  fontSize: 11.0 * s,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              if (extraMeta.shipToName.isNotEmpty ||
+                                  extraMeta.shipToAddress.isNotEmpty) ...[
+                                Divider(height: 10 * s),
+                                Text(
+                                  'Ship to',
+                                  style: TextStyle(
+                                    fontSize: 8.8 * s,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                if (extraMeta.shipToName.isNotEmpty)
+                                  Text(
+                                    extraMeta.shipToName,
+                                    style: TextStyle(
+                                      fontSize: 10.2 * s,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                if (extraMeta.shipToAddress.isNotEmpty)
+                                  Text(
+                                    extraMeta.shipToAddress,
+                                    style: TextStyle(
+                                      fontSize: 9.0 * s,
+                                      color: Colors.black54,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          padding: EdgeInsets.all(8 * s),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: borderCol),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _pRow(
+                                'Invoice no.',
+                                inv.billNo,
+                                fontSize: 9.5 * s,
+                              ),
+                              _pRow('Date', dtStr, fontSize: 9.5 * s),
+                              if (extraMeta.poNumber.isNotEmpty)
+                                _pRow(
+                                  'P.O. number',
+                                  extraMeta.poNumber,
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (biz.taxMode == TaxMode.indiaGst)
+                                _pRow(
+                                  'Reverse charge',
+                                  extraMeta.reverseCharge ? 'Yes' : 'No',
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (extraMeta.vehicleNo.isNotEmpty)
+                                _pRow(
+                                  'Vehicle no.',
+                                  extraMeta.vehicleNo,
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (dueStr.isNotEmpty)
+                                _pRow('Due by', dueStr, fontSize: 9.5 * s),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Grid Table Header (with shaded Rate / TOTAL cols)
+                Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F4F8),
+                    border: Border(bottom: BorderSide(color: borderCol)),
+                  ),
+                  child: Row(
+                    children: [
+                      _gCell('Sl', flex: 1, bold: true, borderCol: borderCol),
+                      _gCell(
+                        'Description',
+                        flex: 4,
+                        bold: true,
+                        borderCol: borderCol,
+                      ),
                       if (cfg.showHsn)
                         _gCell(
-                          inv.items[i].hsnCode.isEmpty
-                              ? '-'
-                              : inv.items[i].hsnCode,
+                          'HSN',
                           flex: 2,
+                          bold: true,
                           borderCol: borderCol,
                         ),
                       _gCell(
-                        '${inv.items[i].qty.toStringAsFixed(0)} ${inv.items[i].unit}',
+                        'Qty',
                         flex: 2,
+                        bold: true,
                         align: TextAlign.right,
                         borderCol: borderCol,
                       ),
                       _gCell(
-                        '$sym${inv.items[i].unitPrice.toStringAsFixed(0)}',
+                        'Rate',
                         flex: 2,
+                        bold: true,
                         align: TextAlign.right,
                         bg: tint,
                         borderCol: borderCol,
                       ),
+                      if (cfg.showTaxBreakup)
+                        _gCell(
+                          'GST',
+                          flex: 2,
+                          bold: true,
+                          align: TextAlign.right,
+                          borderCol: borderCol,
+                        ),
                       _gCell(
-                        '$sym${_fmtNum(inv.items[i].lineTotal)}',
+                        'TOTAL',
                         flex: 3,
-                        align: TextAlign.right,
                         bold: true,
+                        align: TextAlign.right,
                         bg: tint,
                         borderCol: borderCol,
                         showRight: false,
@@ -2100,101 +2380,296 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                     ],
                   ),
                 ),
-              // Summary Row + Lower Grid
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(
-                  color: tint,
-                  border: Border(bottom: BorderSide(color: borderCol)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Subtotal ($totalQtyStr qty)',
-                      style: const TextStyle(
-                        fontSize: 7.5,
-                        fontWeight: FontWeight.w700,
+                for (int i = 0; i < inv.items.length; i++)
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: borderCol.withOpacity(0.45)),
                       ),
                     ),
-                    Text(
-                      '$sym${_fmtNum(inv.grandTotal)}',
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (biz.hasBankDetails)
-                            Text(
-                              'Bank: ${biz.bankName} • ${biz.bankAccountNo}',
-                              style: const TextStyle(fontSize: 7),
-                            ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'IN WORDS: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
-                            style: const TextStyle(fontSize: 7),
+                    child: Row(
+                      children: [
+                        _gCell('${i + 1}', flex: 1, borderCol: borderCol),
+                        _gCell(
+                          inv.items[i].name,
+                          flex: 4,
+                          borderCol: borderCol,
+                        ),
+                        if (cfg.showHsn)
+                          _gCell(
+                            inv.items[i].hsnCode.isEmpty
+                                ? '-'
+                                : inv.items[i].hsnCode,
+                            flex: 2,
+                            borderCol: borderCol,
                           ),
-                          if (cfg.showUpiQr && upiData.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            QrImageView(
-                              data: upiData,
-                              size: 38,
-                              padding: EdgeInsets.zero,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 5,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: borderCol),
+                        _gCell(
+                          '${inv.items[i].qty.toStringAsFixed(0)} ${inv.items[i].unit}',
+                          flex: 2,
+                          align: TextAlign.right,
+                          borderCol: borderCol,
                         ),
-                        child: Column(
-                          children: [
-                            _pRow('Subtotal', '$sym${_fmtNum(inv.subtotal)}'),
-                            if (cfg.showTaxBreakup && inv.taxTotal > 0)
-                              _pRow('GST', '$sym${_fmtNum(inv.taxTotal)}'),
-                            _pRow(
-                              'Total',
-                              '$sym${_fmtNum(inv.grandTotal)}',
-                              bold: true,
-                            ),
-                            _pRow(
-                              'Paid by',
-                              formatPaymentLabel(inv.paymentModes),
-                            ),
-                          ],
+                        _gCell(
+                          '$sym${inv.items[i].unitPrice.toStringAsFixed(2)}',
+                          flex: 2,
+                          align: TextAlign.right,
+                          bg: tint,
+                          borderCol: borderCol,
                         ),
-                      ),
+                        if (cfg.showTaxBreakup)
+                          _gCell(
+                            inv.items[i].taxRate > 0
+                                ? '${inv.items[i].taxRate.toStringAsFixed(0)}%'
+                                : '-',
+                            flex: 2,
+                            align: TextAlign.right,
+                            borderCol: borderCol,
+                          ),
+                        _gCell(
+                          '$sym${_fmtNum(inv.items[i].lineTotal)}',
+                          flex: 3,
+                          align: TextAlign.right,
+                          bold: true,
+                          bg: tint,
+                          borderCol: borderCol,
+                          showRight: false,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                Expanded(
+                  child: _buildVerticalFillerColumns(gridCols, borderCol),
                 ),
-              ),
-            ],
+                // Summary Strip + Lower Grid
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 8 * s,
+                    vertical: 6 * s,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tint,
+                    border: Border(
+                      top: BorderSide(color: borderCol),
+                      bottom: BorderSide(color: borderCol),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Items: ${inv.items.length} ($totalQtyStr qty)',
+                        style: TextStyle(
+                          fontSize: 9.8 * s,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '$sym${_fmtNum(inv.grandTotal)}',
+                        style: TextStyle(
+                          fontSize: 11.2 * s,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.all(8 * s),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'IN WORDS: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
+                              style: TextStyle(
+                                fontSize: 9.2 * s,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (biz.hasBankDetails) ...[
+                              SizedBox(height: 6 * s),
+                              Container(
+                                padding: EdgeInsets.all(6 * s),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.grey.shade400,
+                                  ),
+                                  color: const Color(0xFFF9FAFB),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'BANK DETAILS',
+                                      style: TextStyle(
+                                        fontSize: 8.5 * s,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (biz.bankHolder.isNotEmpty)
+                                      Text(
+                                        'Name: ${biz.bankHolder}',
+                                        style: TextStyle(fontSize: 8.5 * s),
+                                      ),
+                                    if (biz.bankAccountNo.isNotEmpty)
+                                      Text(
+                                        'A/c: ${biz.bankAccountNo}',
+                                        style: TextStyle(fontSize: 8.5 * s),
+                                      ),
+                                    if (biz.bankIfsc.isNotEmpty)
+                                      Text(
+                                        'IFSC: ${biz.bankIfsc}',
+                                        style: TextStyle(fontSize: 8.5 * s),
+                                      ),
+                                    if (biz.bankName.isNotEmpty)
+                                      Text(
+                                        biz.bankName,
+                                        style: TextStyle(fontSize: 8.5 * s),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (cfg.showUpiQr && upiData.isNotEmpty) ...[
+                              SizedBox(height: 8 * s),
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: 52 * s,
+                                    height: 52 * s,
+                                    child: QrImageView(
+                                      data: upiData,
+                                      size: 52 * s,
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  SizedBox(width: 6 * s),
+                                  Text(
+                                    'Scan to pay\n$sym${_fmtNum(inv.grandTotal)}',
+                                    style: TextStyle(fontSize: 8.2 * s),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (extraMeta.terms.isNotEmpty ||
+                                extraMeta.notes.isNotEmpty) ...[
+                              SizedBox(height: 6 * s),
+                              Text(
+                                'Terms: ${extraMeta.terms.isNotEmpty ? extraMeta.terms : extraMeta.notes}',
+                                style: TextStyle(
+                                  fontSize: 8.5 * s,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 10 * s),
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(7 * s),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: borderCol),
+                              ),
+                              child: Column(
+                                children: [
+                                  ..._buildSummaryChargeRows(
+                                    sym,
+                                    fontSize: 9.5 * s,
+                                    boldSize: 11.0 * s,
+                                  ),
+                                  const Divider(
+                                    height: 6,
+                                    color: Colors.black54,
+                                  ),
+                                  _pRow(
+                                    'Total',
+                                    '$sym${_fmtNum(inv.grandTotal)}',
+                                    bold: true,
+                                    fontSize: 9.8 * s,
+                                    boldSize: 11.8 * s,
+                                  ),
+                                  _pRow(
+                                    'Paid by',
+                                    formatPaymentLabel(inv.paymentModes),
+                                    fontSize: 9.2 * s,
+                                    boldSize: 10.5 * s,
+                                  ),
+                                  if (inv.dueAmount > 0)
+                                    _pRow(
+                                      'Balance due',
+                                      '$sym${_fmtNum(inv.dueAmount)}',
+                                      bold: true,
+                                      fontSize: 9.2 * s,
+                                      boldSize: 10.5 * s,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (cfg.showSignature) ...[
+                              SizedBox(height: 16 * s),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'For ${biz.name}',
+                                      style: TextStyle(
+                                        fontSize: 9.5 * s,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    SizedBox(height: 14 * s),
+                                    if (extraMeta.signatureText.isNotEmpty)
+                                      Text(
+                                        extraMeta.signatureText,
+                                        style: TextStyle(
+                                          fontSize: 10.5 * s,
+                                          fontStyle: FontStyle.italic,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    Container(
+                                      width: 100 * s,
+                                      height: 1,
+                                      color: Colors.black38,
+                                    ),
+                                    SizedBox(height: 2 * s),
+                                    Text(
+                                      'Authorised signatory',
+                                      style: TextStyle(
+                                        fontSize: 8.5 * s,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8 * s),
         Text(
           cfg.footerNote,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 7.5, color: Colors.black54),
+          style: TextStyle(fontSize: 9.0 * s, color: Colors.black54),
         ),
       ],
     );
@@ -2212,433 +2687,673 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     String totalQtyStr,
     List<HsnTaxSummary> hsnRows,
   ) {
+    final s = _fs;
     const borderCol = Color(0xFF1F2937);
+    final split = _gstSplit();
+    final isIgst = split.igst > 0.004;
+    final tradCols = <({int flex, Color? bg, bool showRight})>[
+      (flex: 1, bg: null, showRight: true),
+      (flex: 4, bg: null, showRight: true),
+      if (cfg.showHsn) (flex: 2, bg: null, showRight: true),
+      (flex: 2, bg: null, showRight: true),
+      (flex: 2, bg: null, showRight: true),
+      if (cfg.showTaxBreakup) (flex: 2, bg: null, showRight: true),
+      (flex: 3, bg: null, showRight: false),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
           child: Text(
-            'TAX INVOICE',
+            _headingText(),
             style: TextStyle(
-              fontSize: 9.5,
+              fontSize: 13.0 * s,
               fontWeight: FontWeight.w800,
               color: primary,
             ),
           ),
         ),
-        const SizedBox(height: 4),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: borderCol, width: 1.0),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Split Top Box
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: const BoxDecoration(
-                          border: Border(
-                            right: BorderSide(color: borderCol),
-                            bottom: BorderSide(color: borderCol),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              biz.name,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
+        SizedBox(height: 6 * s),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: borderCol, width: 1.1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Split Top Box
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          padding: EdgeInsets.all(8 * s),
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              right: BorderSide(color: borderCol),
+                              bottom: BorderSide(color: borderCol),
                             ),
-                            if (biz.address.isNotEmpty)
-                              Text(
-                                biz.address,
-                                style: const TextStyle(fontSize: 6.8),
-                              ),
-                            if (cfg.showGstin && biz.gstin.isNotEmpty)
-                              Text(
-                                'GSTIN: ${biz.gstin}',
-                                style: const TextStyle(
-                                  fontSize: 6.8,
-                                  fontWeight: FontWeight.w700,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (hasLogo)
+                                Container(
+                                  width: 32 * s,
+                                  height: 32 * s,
+                                  margin: EdgeInsets.only(right: 8 * s),
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(4 * s),
+                                  ),
+                                  child: SafeShopLogo(
+                                    logoPath: biz.logoPath,
+                                    fit: BoxFit.cover,
+                                    fallback: const SizedBox.shrink(),
+                                  ),
+                                ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      biz.name,
+                                      style: TextStyle(
+                                        fontSize: 13.0 * s,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (biz.address.isNotEmpty)
+                                      Text(
+                                        biz.address,
+                                        style: TextStyle(fontSize: 9.2 * s),
+                                      ),
+                                    if (biz.phone.isNotEmpty ||
+                                        biz.email.isNotEmpty)
+                                      Text(
+                                        [
+                                          if (biz.phone.isNotEmpty)
+                                            'Ph: ${biz.phone}',
+                                          if (biz.email.isNotEmpty) biz.email,
+                                        ].join(' • '),
+                                        style: TextStyle(fontSize: 9.0 * s),
+                                      ),
+                                    if (cfg.showGstin && biz.gstin.isNotEmpty)
+                                      Text(
+                                        'GSTIN: ${biz.gstin}',
+                                        style: TextStyle(
+                                          fontSize: 9.2 * s,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    if (biz.stateCode.isNotEmpty)
+                                      Text(
+                                        'State Code: ${biz.stateCode}',
+                                        style: TextStyle(fontSize: 9.0 * s),
+                                      ),
+                                  ],
                                 ),
                               ),
-                            if (biz.stateCode.isNotEmpty)
-                              Text(
-                                'State Code: ${biz.stateCode}',
-                                style: const TextStyle(fontSize: 6.8),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 5,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: const BoxDecoration(
-                          border: Border(bottom: BorderSide(color: borderCol)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _pRow('Invoice no.', inv.billNo),
-                            _pRow('Date', dtStr),
-                            _pRow(
-                              'Reverse charge',
-                              extraMeta.reverseCharge ? 'Yes' : 'No',
-                            ),
-                            if (dueStr.isNotEmpty) _pRow('Due by', dueStr),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Bill To | Ship To Box
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: borderCol)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Bill to',
-                            style: TextStyle(
-                              fontSize: 6.5,
-                              color: Colors.black54,
-                            ),
+                            ],
                           ),
-                          Text(
-                            inv.partyName,
-                            style: const TextStyle(
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                    if (extraMeta.shipToName.isNotEmpty)
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Ship to',
-                              style: TextStyle(
-                                fontSize: 6.5,
-                                color: Colors.black54,
-                              ),
+                        flex: 5,
+                        child: Container(
+                          padding: EdgeInsets.all(8 * s),
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: borderCol),
                             ),
-                            Text(
-                              extraMeta.shipToName,
-                              style: const TextStyle(
-                                fontSize: 8,
-                                fontWeight: FontWeight.w700,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _pRow(
+                                'Invoice no.',
+                                inv.billNo,
+                                fontSize: 9.5 * s,
                               ),
-                            ),
-                          ],
+                              _pRow('Date', dtStr, fontSize: 9.5 * s),
+                              if (biz.taxMode == TaxMode.indiaGst)
+                                _pRow(
+                                  'Reverse charge',
+                                  extraMeta.reverseCharge ? 'Yes' : 'No',
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (dueStr.isNotEmpty)
+                                _pRow('Due by', dueStr, fontSize: 9.5 * s),
+                              if (extraMeta.poNumber.isNotEmpty)
+                                _pRow(
+                                  'P.O. number',
+                                  extraMeta.poNumber,
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (extraMeta.vehicleNo.isNotEmpty)
+                                _pRow(
+                                  'Vehicle no.',
+                                  extraMeta.vehicleNo,
+                                  fontSize: 9.5 * s,
+                                ),
+                              if (extraMeta.transporterName.isNotEmpty)
+                                _pRow(
+                                  'Transporter',
+                                  extraMeta.transporterName,
+                                  fontSize: 9.5 * s,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-              // Items + Inside Totals Table
-              Container(
-                color: const Color(0xFFF3F4F6),
-                child: Row(
-                  children: [
-                    _gCell('Sl', flex: 1, bold: true, borderCol: borderCol),
-                    _gCell(
-                      'Description of goods',
-                      flex: 4,
-                      bold: true,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'HSN/SAC',
-                      flex: 2,
-                      bold: true,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'Qty',
-                      flex: 2,
-                      bold: true,
-                      align: TextAlign.right,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'Rate',
-                      flex: 2,
-                      bold: true,
-                      align: TextAlign.right,
-                      borderCol: borderCol,
-                    ),
-                    _gCell(
-                      'Amount',
-                      flex: 3,
-                      bold: true,
-                      align: TextAlign.right,
-                      borderCol: borderCol,
-                      showRight: false,
-                    ),
-                  ],
-                ),
-              ),
-              for (int i = 0; i < inv.items.length; i++)
-                Container(
-                  decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: borderCol)),
+                    ],
                   ),
+                ),
+                // Bill To | Ship To Box
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: EdgeInsets.all(8 * s),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              right:
+                                  extraMeta.shipToName.isNotEmpty ||
+                                      extraMeta.shipToAddress.isNotEmpty
+                                  ? const BorderSide(color: borderCol)
+                                  : BorderSide.none,
+                              bottom: const BorderSide(color: borderCol),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Bill to',
+                                style: TextStyle(
+                                  fontSize: 8.8 * s,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                              Text(
+                                inv.partyName,
+                                style: TextStyle(
+                                  fontSize: 10.8 * s,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (extraMeta.shipToName.isNotEmpty ||
+                          extraMeta.shipToAddress.isNotEmpty)
+                        Expanded(
+                          child: Container(
+                            padding: EdgeInsets.all(8 * s),
+                            decoration: const BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: borderCol),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Ship to',
+                                  style: TextStyle(
+                                    fontSize: 8.8 * s,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                if (extraMeta.shipToName.isNotEmpty)
+                                  Text(
+                                    extraMeta.shipToName,
+                                    style: TextStyle(
+                                      fontSize: 10.5 * s,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                if (extraMeta.shipToAddress.isNotEmpty)
+                                  Text(
+                                    extraMeta.shipToAddress,
+                                    style: TextStyle(
+                                      fontSize: 9.0 * s,
+                                      color: Colors.black54,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // Items Table Header
+                Container(
+                  color: const Color(0xFFF3F4F6),
                   child: Row(
                     children: [
-                      _gCell('${i + 1}', flex: 1, borderCol: borderCol),
-                      _gCell(inv.items[i].name, flex: 4, borderCol: borderCol),
+                      _gCell('Sl', flex: 1, bold: true, borderCol: borderCol),
                       _gCell(
-                        inv.items[i].hsnCode.isEmpty
-                            ? '-'
-                            : inv.items[i].hsnCode,
-                        flex: 2,
-                        borderCol: borderCol,
-                      ),
-                      _gCell(
-                        '${inv.items[i].qty.toStringAsFixed(0)} ${inv.items[i].unit}',
-                        flex: 2,
-                        align: TextAlign.right,
-                        borderCol: borderCol,
-                      ),
-                      _gCell(
-                        '$sym${inv.items[i].unitPrice.toStringAsFixed(0)}',
-                        flex: 2,
-                        align: TextAlign.right,
-                        borderCol: borderCol,
-                      ),
-                      _gCell(
-                        '$sym${_fmtNum(inv.items[i].lineTotal)}',
-                        flex: 3,
-                        align: TextAlign.right,
+                        'Description of goods',
+                        flex: 4,
                         bold: true,
+                        borderCol: borderCol,
+                      ),
+                      if (cfg.showHsn)
+                        _gCell(
+                          'HSN/SAC',
+                          flex: 2,
+                          bold: true,
+                          borderCol: borderCol,
+                        ),
+                      _gCell(
+                        'Qty',
+                        flex: 2,
+                        bold: true,
+                        align: TextAlign.right,
+                        borderCol: borderCol,
+                      ),
+                      _gCell(
+                        'Rate',
+                        flex: 2,
+                        bold: true,
+                        align: TextAlign.right,
+                        borderCol: borderCol,
+                      ),
+                      if (cfg.showTaxBreakup)
+                        _gCell(
+                          'GST',
+                          flex: 2,
+                          bold: true,
+                          align: TextAlign.right,
+                          borderCol: borderCol,
+                        ),
+                      _gCell(
+                        'Amount',
+                        flex: 3,
+                        bold: true,
+                        align: TextAlign.right,
                         borderCol: borderCol,
                         showRight: false,
                       ),
                     ],
                   ),
                 ),
-              // Tally Totals inside table footer
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: borderCol)),
-                ),
-                child: Column(
-                  children: [
-                    _pRow('Subtotal', '$sym${_fmtNum(inv.subtotal)}'),
-                    if (cfg.showTaxBreakup && inv.taxTotal > 0) ...[
-                      _pRow('CGST', '$sym${_fmtNum(inv.taxTotal / 2)}'),
-                      _pRow('SGST', '$sym${_fmtNum(inv.taxTotal / 2)}'),
-                    ],
-                    const Divider(height: 6, color: borderCol),
-                    _pRow(
-                      'TOTAL',
-                      '$sym${_fmtNum(inv.grandTotal)}',
-                      bold: true,
+                for (int i = 0; i < inv.items.length; i++)
+                  Container(
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: borderCol)),
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        _gCell('${i + 1}', flex: 1, borderCol: borderCol),
+                        _gCell(
+                          inv.items[i].name,
+                          flex: 4,
+                          borderCol: borderCol,
+                        ),
+                        if (cfg.showHsn)
+                          _gCell(
+                            inv.items[i].hsnCode.isEmpty
+                                ? '-'
+                                : inv.items[i].hsnCode,
+                            flex: 2,
+                            borderCol: borderCol,
+                          ),
+                        _gCell(
+                          '${inv.items[i].qty.toStringAsFixed(0)} ${inv.items[i].unit}',
+                          flex: 2,
+                          align: TextAlign.right,
+                          borderCol: borderCol,
+                        ),
+                        _gCell(
+                          '$sym${inv.items[i].unitPrice.toStringAsFixed(2)}',
+                          flex: 2,
+                          align: TextAlign.right,
+                          borderCol: borderCol,
+                        ),
+                        if (cfg.showTaxBreakup)
+                          _gCell(
+                            inv.items[i].taxRate > 0
+                                ? '${inv.items[i].taxRate.toStringAsFixed(0)}%'
+                                : '-',
+                            flex: 2,
+                            align: TextAlign.right,
+                            borderCol: borderCol,
+                          ),
+                        _gCell(
+                          '$sym${_fmtNum(inv.items[i].lineTotal)}',
+                          flex: 3,
+                          align: TextAlign.right,
+                          bold: true,
+                          borderCol: borderCol,
+                          showRight: false,
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: _buildVerticalFillerColumns(tradCols, borderCol),
                 ),
-              ),
-              // HSN Tax Summary Table (if GST rows exist)
-              if (cfg.showTaxBreakup && hsnRows.isNotEmpty) ...[
+                // Tally Totals inside table footer
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 3,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 8 * s,
+                    vertical: 6 * s,
                   ),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFF3F4F6),
-                    border: Border(
-                      top: BorderSide(color: borderCol),
-                      bottom: BorderSide(color: borderCol),
-                    ),
+                    border: Border(top: BorderSide(color: borderCol)),
                   ),
-                  child: const Row(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        flex: 2,
+                        flex: 5,
                         child: Text(
-                          'HSN/SAC',
+                          'Items: ${inv.items.length} · Total Qty: $totalQtyStr',
                           style: TextStyle(
-                            fontSize: 6.8,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 9.0 * s,
+                            color: Colors.black54,
                           ),
                         ),
                       ),
                       Expanded(
-                        flex: 2,
-                        child: Text(
-                          'Taxable val',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontSize: 6.8,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'CGST',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontSize: 6.8,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'SGST',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontSize: 6.8,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          'Total tax',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontSize: 6.8,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        flex: 6,
+                        child: Column(
+                          children: [
+                            ..._buildSummaryChargeRows(
+                              sym,
+                              fontSize: 9.8 * s,
+                              boldSize: 11.0 * s,
+                            ),
+                            const Divider(height: 8, color: borderCol),
+                            _pRow(
+                              'TOTAL',
+                              '$sym${_fmtNum(inv.grandTotal)}',
+                              bold: true,
+                              color: primary,
+                              fontSize: 10.0 * s,
+                              boldSize: 12.2 * s,
+                            ),
+                            _pRow(
+                              'Paid by',
+                              formatPaymentLabel(inv.paymentModes),
+                              fontSize: 9.0 * s,
+                              boldSize: 10.0 * s,
+                            ),
+                            if (inv.dueAmount > 0)
+                              _pRow(
+                                'Balance due',
+                                '$sym${_fmtNum(inv.dueAmount)}',
+                                bold: true,
+                                fontSize: 9.0 * s,
+                                boldSize: 10.0 * s,
+                              ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                for (final hr in hsnRows)
+                // HSN Tax Summary Table (if GST rows exist)
+                if (cfg.showTaxBreakup && hsnRows.isNotEmpty) ...[
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8 * s,
+                      vertical: 4 * s,
                     ),
                     decoration: const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: Colors.black26)),
+                      color: Color(0xFFF3F4F6),
+                      border: Border(
+                        top: BorderSide(color: borderCol),
+                        bottom: BorderSide(color: borderCol),
+                      ),
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           flex: 2,
                           child: Text(
-                            hr.hsnCode,
-                            style: const TextStyle(fontSize: 6.8),
+                            'HSN/SAC',
+                            style: TextStyle(
+                              fontSize: 8.8 * s,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         Expanded(
                           flex: 2,
                           child: Text(
-                            '$sym${_fmtNum(hr.taxableValue)}',
+                            'Taxable val',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(fontSize: 6.8),
+                            style: TextStyle(
+                              fontSize: 8.8 * s,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
+                        if (isIgst)
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              'IGST',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 8.8 * s,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          )
+                        else ...[
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              'CGST',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 8.8 * s,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              'SGST',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 8.8 * s,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                         Expanded(
                           flex: 2,
                           child: Text(
-                            '$sym${_fmtNum(hr.cgst)}',
+                            'Total tax',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(fontSize: 6.8),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            '$sym${_fmtNum(hr.sgst)}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(fontSize: 6.8),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            '$sym${_fmtNum(hr.totalTax)}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 6.8,
-                              fontWeight: FontWeight.w700,
+                            style: TextStyle(
+                              fontSize: 8.8 * s,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-              ],
-              // Bank Details + QR + Signatory footer inside outer box
-              Padding(
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'In words: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
-                        style: const TextStyle(fontSize: 6.8),
+                  for (final hr in hsnRows)
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 8 * s,
+                        vertical: 3.5 * s,
+                      ),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: Colors.black26),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              hr.hsnCode,
+                              style: TextStyle(fontSize: 8.8 * s),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              '$sym${_fmtNum(hr.taxableValue)}',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(fontSize: 8.8 * s),
+                            ),
+                          ),
+                          if (isIgst)
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                '$sym${_fmtNum(hr.totalTax)}',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(fontSize: 8.8 * s),
+                              ),
+                            )
+                          else ...[
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                '$sym${_fmtNum(hr.cgst)}',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(fontSize: 8.8 * s),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                '$sym${_fmtNum(hr.sgst)}',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(fontSize: 8.8 * s),
+                              ),
+                            ),
+                          ],
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              '$sym${_fmtNum(hr.totalTax)}',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 8.8 * s,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (cfg.showUpiQr && upiData.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      QrImageView(
-                        data: upiData,
-                        size: 36,
-                        padding: EdgeInsets.zero,
-                      ),
-                    ],
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'For ${biz.name}',
-                          style: const TextStyle(
-                            fontSize: 7,
-                            fontWeight: FontWeight.w700,
-                          ),
+                ],
+                // Bank Details + Words + QR + Signatory footer inside outer box
+                Container(
+                  padding: EdgeInsets.all(8 * s),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: borderCol)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'In words: ${formatAmountInWords(inv.grandTotal, currencyCode: biz.currencyCode)}',
+                              style: TextStyle(
+                                fontSize: 9.0 * s,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (biz.hasBankDetails) ...[
+                              SizedBox(height: 5 * s),
+                              Text(
+                                'Bank: ${[if (biz.bankName.isNotEmpty) biz.bankName, if (biz.bankAccountNo.isNotEmpty) 'A/c ${biz.bankAccountNo}', if (biz.bankIfsc.isNotEmpty) 'IFSC ${biz.bankIfsc}'].join(' • ')}',
+                                style: TextStyle(
+                                  fontSize: 8.6 * s,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ],
+                            if (extraMeta.terms.isNotEmpty ||
+                                extraMeta.notes.isNotEmpty) ...[
+                              SizedBox(height: 4 * s),
+                              Text(
+                                'Declaration: ${extraMeta.terms.isNotEmpty ? extraMeta.terms : extraMeta.notes}',
+                                style: TextStyle(
+                                  fontSize: 8.4 * s,
+                                  color: Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Authorised signatory',
-                          style: TextStyle(
-                            fontSize: 6.5,
-                            color: Colors.black54,
+                      ),
+                      if (cfg.showUpiQr && upiData.isNotEmpty) ...[
+                        SizedBox(width: 8 * s),
+                        SizedBox(
+                          width: 52 * s,
+                          height: 52 * s,
+                          child: QrImageView(
+                            data: upiData,
+                            size: 52 * s,
+                            padding: EdgeInsets.zero,
                           ),
                         ),
                       ],
-                    ),
-                  ],
+                      if (cfg.showSignature) ...[
+                        SizedBox(width: 12 * s),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'For ${biz.name}',
+                              style: TextStyle(
+                                fontSize: 9.2 * s,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            SizedBox(height: 16 * s),
+                            if (extraMeta.signatureText.isNotEmpty)
+                              Text(
+                                extraMeta.signatureText,
+                                style: TextStyle(
+                                  fontSize: 10.0 * s,
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            Text(
+                              'Authorised signatory',
+                              style: TextStyle(
+                                fontSize: 8.6 * s,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -2653,11 +3368,13 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     TextAlign align = TextAlign.left,
     Color? bg,
     bool showRight = true,
+    double? fontSize,
   }) {
+    final fSize = fontSize ?? 9.5 * _fs;
     return Expanded(
       flex: flex,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3.5),
+        padding: EdgeInsets.symmetric(horizontal: 6 * _fs, vertical: 5 * _fs),
         decoration: BoxDecoration(
           color: bg,
           border: showRight
@@ -2666,11 +3383,11 @@ class LiveInvoicePaperPreview extends StatelessWidget {
         ),
         child: Text(
           text,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: align,
           style: TextStyle(
-            fontSize: 7.2,
+            fontSize: fSize,
             fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
           ),
         ),
@@ -2678,9 +3395,16 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     );
   }
 
-  Widget _pRow(String l, String r, {bool bold = false, Color? color}) {
+  Widget _pRow(
+    String l,
+    String r, {
+    bool bold = false,
+    Color? color,
+    double fontSize = 9.5,
+    double boldSize = 11.0,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: Row(
         children: [
           Expanded(
@@ -2689,19 +3413,19 @@ class LiveInvoicePaperPreview extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 7.5,
+                fontSize: bold ? boldSize : fontSize,
                 fontWeight: bold ? FontWeight.w800 : FontWeight.w400,
                 color: color,
               ),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           Text(
             r,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: bold ? 8.5 : 7.5,
+              fontSize: bold ? boldSize : fontSize,
               fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
               color: color,
             ),

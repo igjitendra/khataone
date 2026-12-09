@@ -248,6 +248,70 @@ void main() {
         shipToName: 'Warehouse 2',
       );
 
+      // Traditional uses #4953CF default indigo colour
+      expect(
+        const InvoiceTemplateConfig(lookId: 'traditional').effectiveColorHex,
+        '#4953CF',
+      );
+
+      // Fixed A4 (595x842) and A5 (420x595) canvas scaling in narrow 360px phone viewport
+      final singleItemDiscountInv = InvoiceRecord(
+        id: 'single-1',
+        businessId: 'b1',
+        docType: 'invoice',
+        billNo: 'INV-0001',
+        partyName: 'Customer',
+        subtotal: 20.00,
+        discountTotal: 4.00,
+        taxTotal: 0.0,
+        roundOff: -0.25,
+        grandTotal: 15.75,
+        paidAmount: 15.75,
+        dueAmount: 0.0,
+        status: 'paid',
+        paymentModes: 'cash',
+        createdAt: inv.createdAt,
+        items: [inv.items.first],
+      );
+      for (final p in const [
+        (paper: 'a4', w: 595.0, h: 842.0),
+        (paper: 'a5', w: 420.0, h: 595.0),
+      ]) {
+        for (final lookId in ['modern', 'grid', 'traditional']) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SizedBox(
+                  width: 360,
+                  child: SingleChildScrollView(
+                    child: LiveInvoicePaperPreview(
+                      biz: biz,
+                      inv: singleItemDiscountInv,
+                      cfg: InvoiceTemplateConfig(
+                        paperSize: p.paper,
+                        lookId: lookId,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Discount'), findsOneWidget);
+          expect(find.text('Round off'), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is Container &&
+                  w.constraints?.minWidth == p.w &&
+                  w.constraints?.minHeight == p.h,
+            ),
+            findsOneWidget,
+          );
+        }
+      }
+
       for (final lookId in [
         'modern',
         'classic',
@@ -273,6 +337,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Warehouse 2'), findsOneWidget);
+        expect(find.text('Discount'), findsOneWidget);
       }
 
       // Fixed thermal paper sizes (58mm = 215px, 80mm = 260px)

@@ -223,19 +223,29 @@ class _InvoiceTemplatesScreenState
 
               // Live Full-Page Invoice Preview Sheet
               Center(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: cfg.paperSize == '58mm'
-                      ? 235
-                      : (cfg.paperSize == '80mm'
-                            ? 285
-                            : (cfg.paperSize == 'a5' ? 320 : double.infinity)),
-                  child: LiveInvoicePaperPreview(
-                    biz: biz,
-                    inv: inv,
-                    cfg: cfg,
-                    extraMeta: extraMeta,
-                  ),
+                child: LayoutBuilder(
+                  builder: (_, constraints) {
+                    final maxW = constraints.maxWidth.isFinite
+                        ? constraints.maxWidth
+                        : 360.0;
+                    final previewW = cfg.paperSize == '58mm'
+                        ? 215.0
+                        : (cfg.paperSize == '80mm'
+                              ? 260.0
+                              : (cfg.paperSize == 'a5'
+                                    ? (maxW * 0.84).clamp(240.0, 320.0)
+                                    : maxW));
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: previewW,
+                      child: LiveInvoicePaperPreview(
+                        biz: biz,
+                        inv: inv,
+                        cfg: cfg,
+                        extraMeta: extraMeta,
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 16),

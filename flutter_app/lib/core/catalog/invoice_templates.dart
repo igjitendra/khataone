@@ -195,9 +195,9 @@ const List<InvoiceLookTheme> invoiceLookThemes = [
     id: 'traditional',
     name: 'Traditional',
     category: 'Classic',
-    primary: Color(0xFF111827),
-    accent: Color(0xFF374151),
-    tint: Color(0xFFF8FAFC),
+    primary: Color(0xFF4953CF),
+    accent: Color(0xFF6E79F5),
+    tint: Color(0xFFEEF0FE),
     motif: InvoiceLookMotif.traditionalBoxed,
   ),
   InvoiceLookTheme(
