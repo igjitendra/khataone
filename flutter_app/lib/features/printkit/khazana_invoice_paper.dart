@@ -1502,9 +1502,9 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                         'Vehicle no.: ${extraMeta.vehicleNo}',
                         style: TextStyle(fontSize: 9.2 * s, color: headerSub),
                       ),
-                    if (extraMeta.transporterName.isNotEmpty)
+                    if (extraMeta.transporter.isNotEmpty)
                       Text(
-                        'Transporter: ${extraMeta.transporterName}',
+                        'Transporter: ${extraMeta.transporter}',
                         style: TextStyle(fontSize: 9.2 * s, color: headerSub),
                       ),
                     if (dueStr.isNotEmpty)
@@ -2840,10 +2840,10 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                                   extraMeta.vehicleNo,
                                   fontSize: 9.5 * s,
                                 ),
-                              if (extraMeta.transporterName.isNotEmpty)
+                              if (extraMeta.transporter.isNotEmpty)
                                 _pRow(
                                   'Transporter',
-                                  extraMeta.transporterName,
+                                  extraMeta.transporter,
                                   fontSize: 9.5 * s,
                                 ),
                             ],
