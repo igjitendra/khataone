@@ -987,22 +987,36 @@ class LiveInvoicePaperPreview extends StatelessWidget {
         ),
         const Divider(height: 12),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Bill No: ${inv.billNo}',
-              style: const TextStyle(fontSize: 8.5),
+            Expanded(
+              child: Text(
+                'Bill No: ${inv.billNo}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: cfg.paperSize == '58mm' ? 7.8 : 8.5),
+              ),
             ),
-            Text('Date: $shortDate', style: const TextStyle(fontSize: 8.5)),
+            const SizedBox(width: 4),
+            Text(
+              'Date: $shortDate',
+              style: TextStyle(fontSize: cfg.paperSize == '58mm' ? 7.8 : 8.5),
+            ),
           ],
         ),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Time: $timeStr', style: const TextStyle(fontSize: 8.5)),
+            Expanded(
+              child: Text(
+                'Time: $timeStr',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: cfg.paperSize == '58mm' ? 7.8 : 8.5),
+              ),
+            ),
+            const SizedBox(width: 4),
             Text(
               'Items: ${inv.items.length}',
-              style: const TextStyle(fontSize: 8.5),
+              style: TextStyle(fontSize: cfg.paperSize == '58mm' ? 7.8 : 8.5),
             ),
           ],
         ),
@@ -2668,18 +2682,24 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            l,
-            style: TextStyle(
-              fontSize: 7.5,
-              fontWeight: bold ? FontWeight.w800 : FontWeight.w400,
-              color: color,
+          Expanded(
+            child: Text(
+              l,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w400,
+                color: color,
+              ),
             ),
           ),
+          const SizedBox(width: 4),
           Text(
             r,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: bold ? 8.5 : 7.5,
               fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
