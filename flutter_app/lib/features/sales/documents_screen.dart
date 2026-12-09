@@ -36,7 +36,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (all) {
-          final docs = all.where((i) => i.docType == _docFilter).toList();
+          final docs = all.where((i) {
+            if (_docFilter == 'estimate') {
+              return i.docType == 'estimate' ||
+                  i.docType == 'proforma' ||
+                  i.docType == 'sale_order';
+            }
+            return i.docType == _docFilter;
+          }).toList();
           return Column(
             children: [
               Padding(

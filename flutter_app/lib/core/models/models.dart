@@ -457,6 +457,17 @@ class InvoiceHistoryEvent {
 /// Formats internal payment mode code into user-facing receipt label.
 String formatPaymentLabel(String rawMode) {
   final lower = rawMode.trim().toLowerCase();
+  if (lower.startsWith('split:')) {
+    final parts = rawMode.substring(6).split(',');
+    final labels = <String>[];
+    for (final part in parts) {
+      final mode = part.split('=').first.trim();
+      if (mode.isNotEmpty) {
+        labels.add(formatPaymentLabel(mode));
+      }
+    }
+    return labels.isEmpty ? 'Split' : labels.join(' + ');
+  }
   if (lower == 'due' || lower == 'credit' || lower == 'pay later') {
     return 'Pay Later';
   }
@@ -591,6 +602,130 @@ class InvoiceRecord {
     required this.createdAt,
     this.items = const [],
   });
+}
+
+/// Optional B2B / Estimate metadata attached to an invoice or quote.
+class InvoiceExtraMeta {
+  final int? invoiceDateMs;
+  final int? dueDateMs;
+  final String poNumber;
+  final String vehicleNo;
+  final String transporter;
+  final bool reverseCharge;
+  final String shipToName;
+  final String shipToAddress;
+  final int validDays; // 7, 15, 30, or 0 for No limit
+  final String notes;
+  final String terms;
+  final String signatureText;
+  final List<String> attachments;
+
+  const InvoiceExtraMeta({
+    this.invoiceDateMs,
+    this.dueDateMs,
+    this.poNumber = '',
+    this.vehicleNo = '',
+    this.transporter = '',
+    this.reverseCharge = false,
+    this.shipToName = '',
+    this.shipToAddress = '',
+    this.validDays = 15,
+    this.notes = '',
+    this.terms = '',
+    this.signatureText = '',
+    this.attachments = const [],
+  });
+
+  bool get isEmpty =>
+      invoiceDateMs == null &&
+      dueDateMs == null &&
+      poNumber.trim().isEmpty &&
+      vehicleNo.trim().isEmpty &&
+      transporter.trim().isEmpty &&
+      !reverseCharge &&
+      shipToName.trim().isEmpty &&
+      shipToAddress.trim().isEmpty &&
+      notes.trim().isEmpty &&
+      terms.trim().isEmpty &&
+      signatureText.trim().isEmpty &&
+      attachments.isEmpty;
+
+  InvoiceExtraMeta copyWith({
+    int? invoiceDateMs,
+    int? dueDateMs,
+    bool clearDueDate = false,
+    String? poNumber,
+    String? vehicleNo,
+    String? transporter,
+    bool? reverseCharge,
+    String? shipToName,
+    String? shipToAddress,
+    int? validDays,
+    String? notes,
+    String? terms,
+    String? signatureText,
+    List<String>? attachments,
+  }) {
+    return InvoiceExtraMeta(
+      invoiceDateMs: invoiceDateMs ?? this.invoiceDateMs,
+      dueDateMs: clearDueDate ? null : (dueDateMs ?? this.dueDateMs),
+      poNumber: poNumber ?? this.poNumber,
+      vehicleNo: vehicleNo ?? this.vehicleNo,
+      transporter: transporter ?? this.transporter,
+      reverseCharge: reverseCharge ?? this.reverseCharge,
+      shipToName: shipToName ?? this.shipToName,
+      shipToAddress: shipToAddress ?? this.shipToAddress,
+      validDays: validDays ?? this.validDays,
+      notes: notes ?? this.notes,
+      terms: terms ?? this.terms,
+      signatureText: signatureText ?? this.signatureText,
+      attachments: attachments ?? this.attachments,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (invoiceDateMs != null) 'invoiceDateMs': invoiceDateMs,
+    if (dueDateMs != null) 'dueDateMs': dueDateMs,
+    if (poNumber.isNotEmpty) 'poNumber': poNumber,
+    if (vehicleNo.isNotEmpty) 'vehicleNo': vehicleNo,
+    if (transporter.isNotEmpty) 'transporter': transporter,
+    if (reverseCharge) 'reverseCharge': true,
+    if (shipToName.isNotEmpty) 'shipToName': shipToName,
+    if (shipToAddress.isNotEmpty) 'shipToAddress': shipToAddress,
+    'validDays': validDays,
+    if (notes.isNotEmpty) 'notes': notes,
+    if (terms.isNotEmpty) 'terms': terms,
+    if (signatureText.isNotEmpty) 'signatureText': signatureText,
+    if (attachments.isNotEmpty) 'attachments': attachments,
+  };
+
+  String toJsonString() => jsonEncode(toJson());
+
+  factory InvoiceExtraMeta.fromJsonString(String? raw) {
+    if (raw == null || raw.isEmpty) return const InvoiceExtraMeta();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return InvoiceExtraMeta(
+        invoiceDateMs: (m['invoiceDateMs'] as num?)?.toInt(),
+        dueDateMs: (m['dueDateMs'] as num?)?.toInt(),
+        poNumber: (m['poNumber'] as String?) ?? '',
+        vehicleNo: (m['vehicleNo'] as String?) ?? '',
+        transporter: (m['transporter'] as String?) ?? '',
+        reverseCharge: m['reverseCharge'] == true,
+        shipToName: (m['shipToName'] as String?) ?? '',
+        shipToAddress: (m['shipToAddress'] as String?) ?? '',
+        validDays: (m['validDays'] as num?)?.toInt() ?? 15,
+        notes: (m['notes'] as String?) ?? '',
+        terms: (m['terms'] as String?) ?? '',
+        signatureText: (m['signatureText'] as String?) ?? '',
+        attachments: ((m['attachments'] as List<dynamic>?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+      );
+    } catch (_) {
+      return const InvoiceExtraMeta();
+    }
+  }
 }
 
 class ExpenseRecord {

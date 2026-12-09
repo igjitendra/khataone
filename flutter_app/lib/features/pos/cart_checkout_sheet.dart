@@ -10,6 +10,7 @@ import '../../core/printing/invoice_pdf_builder.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../products/product_icons.dart';
+import 'cart_invoice_composer.dart';
 
 /// Full-page Khazana-style Cart Screen (`/cart`) matching Screenshots 9, 10 & 11.
 class CartScreen extends ConsumerWidget {
@@ -36,6 +37,7 @@ class CartCheckoutPanel extends ConsumerStatefulWidget {
 class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
   final _quickAddCtrl = TextEditingController();
   String _paymentMode = 'cash';
+  double _splitDueAmount = 0.0;
   bool _saving = false;
 
   @override
@@ -712,36 +714,365 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     String symbol,
     bool isHi,
   ) async {
-    final ctrl = TextEditingController();
-    final disc = await showDialog<double>(
+    final curCart = ref.read(cartProvider);
+    final preDiscTotal = (totals.grandTotal + curCart.billDiscount).clamp(
+      0.0,
+      double.infinity,
+    );
+    var isPercent = false;
+    final ctrl = TextEditingController(
+      text: curCart.billDiscount > 0
+          ? curCart.billDiscount.toStringAsFixed(0)
+          : '',
+    );
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isHi ? 'बिल पर छूट' : 'Bill Discount'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: '${isHi ? 'छूट राशि' : 'Discount amount'} ($symbol)',
-            hintText: '0',
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final sheetBg = isDark ? KhataColors.darkSurface : Colors.white;
+        return StatefulBuilder(
+          builder: (ctx, setSheet) => Container(
+            decoration: BoxDecoration(
+              color: sheetBg,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              10,
+              18,
+              16 +
+                  MediaQuery.of(ctx).viewInsets.bottom +
+                  MediaQuery.of(ctx).padding.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : const Color(0xFFD5D9E4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isHi ? 'बिल छूट (Bill discount)' : 'Bill discount',
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => Navigator.pop(ctx),
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withOpacity(0.1)
+                              : const Color(0xFFEBEEF5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close_rounded, size: 19),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: isDark ? KhataColors.darkCard : Colors.white,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: isDark
+                          ? KhataColors.darkBorder
+                          : KhataColors.lightBorder,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _CartSegPill(
+                          label: symbol,
+                          active: !isPercent,
+                          onTap: () => setSheet(() => isPercent = false),
+                        ),
+                      ),
+                      Expanded(
+                        child: _CartSegPill(
+                          label: '%',
+                          active: isPercent,
+                          onTap: () => setSheet(() => isPercent = true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    suffixText: isPercent ? '%' : symbol,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isHi
+                      ? 'यह छूट सभी आइटम्स में बराबर बँटती है, इसलिए GST छूट के बाद की कीमत पर लगता है।'
+                      : 'Spread over every item, so GST is charged on the price after the discount.',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: KhataColors.mutedSlate,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KhataColors.brandIndigo,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      final raw = double.tryParse(ctrl.text.trim()) ?? 0.0;
+                      final flatDisc = isPercent
+                          ? (preDiscTotal * raw.clamp(0.0, 100.0) / 100.0)
+                          : raw;
+                      ref
+                          .read(cartProvider.notifier)
+                          .setBillDiscount(flatDisc.clamp(0.0, preDiscTotal));
+                      Navigator.pop(ctx);
+                    },
+                    child: Text(
+                      isHi ? 'लागू करें' : 'Apply',
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(isHi ? 'रद्द करें' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(ctx, double.tryParse(ctrl.text.trim()) ?? 0.0),
-            child: Text(isHi ? 'लागू करें' : 'Apply'),
-          ),
-        ],
+        );
+      },
+    );
+    ctrl.dispose();
+  }
+
+  Future<bool> _showSplitPaymentSheet(
+    double total,
+    String symbol,
+    List<PartyAccount> customers,
+    bool isHi,
+  ) async {
+    var mode1 = 'cash';
+    var mode2 = 'upi';
+    final amt1Ctrl = TextEditingController(
+      text: (total / 2).toStringAsFixed(2),
+    );
+    var applied = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final a1 = (double.tryParse(amt1Ctrl.text.trim()) ?? 0.0).clamp(
+            0.0,
+            total,
+          );
+          final a2 = ((total - a1) * 100).round() / 100;
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                4,
+                18,
+                18 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    isHi ? 'स्प्लिट पेमेंट (Split)' : 'Split payment',
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Total: $symbol${total.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: KhataColors.mutedSlate,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: DropdownButtonFormField<String>(
+                          value: mode1,
+                          decoration: const InputDecoration(
+                            labelText: 'First mode',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'cash',
+                              child: Text('Cash'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'upi',
+                              child: Text('QR Pay'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'card',
+                              child: Text('Card'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'transfer',
+                              child: Text('Transfer'),
+                            ),
+                          ],
+                          onChanged: (v) => setSheet(() => mode1 = v ?? 'cash'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 4,
+                        child: TextField(
+                          controller: amt1Ctrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => setSheet(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Amount ($symbol)',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: DropdownButtonFormField<String>(
+                          value: mode2,
+                          decoration: const InputDecoration(
+                            labelText: 'Second mode',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'upi',
+                              child: Text('QR Pay'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'cash',
+                              child: Text('Cash'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'card',
+                              child: Text('Card'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'transfer',
+                              child: Text('Transfer'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'due',
+                              child: Text('Pay Later'),
+                            ),
+                          ],
+                          onChanged: (v) => setSheet(() => mode2 = v ?? 'upi'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 4,
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Balance ($symbol)',
+                          ),
+                          child: Text(
+                            '$symbol${a2.toStringAsFixed(2)}',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KhataColors.brandIndigo,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () async {
+                      if (mode2 == 'due' &&
+                          a2 > 0 &&
+                          ref.read(cartProvider).selectedCustomer == null) {
+                        final ok = await _promptPayLaterCustomer(
+                          customers,
+                          isHi,
+                        );
+                        if (!ok) return;
+                      }
+                      setState(() {
+                        _paymentMode =
+                            'split:$mode1=${a1.toStringAsFixed(2)},$mode2=${a2.toStringAsFixed(2)}';
+                        _splitDueAmount = mode2 == 'due' ? a2 : 0.0;
+                      });
+                      applied = true;
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    child: Text(
+                      isHi ? 'स्प्लिट लागू करें' : 'Apply split payment',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
-    if (disc != null && disc >= 0) {
-      ref.read(cartProvider.notifier).setBillDiscount(disc);
-    }
+    amt1Ctrl.dispose();
+    return applied;
   }
 
   @override
@@ -826,17 +1157,17 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
               ],
               const Spacer(),
               Material(
-                color: cart.docType == 'estimate'
-                    ? KhataColors.brandIndigo
-                    : KhataColors.softIndigo(isDark),
+                color: KhataColors.softIndigo(isDark),
                 borderRadius: BorderRadius.circular(20),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => ref
-                      .read(cartProvider.notifier)
-                      .setDocType(
-                        cart.docType == 'estimate' ? 'invoice' : 'estimate',
-                      ),
+                  onTap: () => showSaveAsEstimateSheet(
+                    context: context,
+                    ref: ref,
+                    customers: customers,
+                    onPickCustomer: () =>
+                        _showCustomerPicker(customers, s.isHi),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -848,23 +1179,19 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
                         Icon(
                           Icons.description_outlined,
                           size: 15,
-                          color: cart.docType == 'estimate'
-                              ? Colors.white
-                              : (isDark
-                                    ? KhataColors.navIndigoLight
-                                    : KhataColors.brandIndigo),
+                          color: isDark
+                              ? KhataColors.navIndigoLight
+                              : KhataColors.brandIndigo,
                         ),
                         const SizedBox(width: 5),
                         Text(
                           s.isHi ? 'अनुमान' : 'Estimate',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: cart.docType == 'estimate'
-                                ? Colors.white
-                                : (isDark
-                                      ? KhataColors.navIndigoLight
-                                      : KhataColors.brandIndigo),
+                            color: isDark
+                                ? KhataColors.navIndigoLight
+                                : KhataColors.brandIndigo,
                           ),
                         ),
                       ],
@@ -896,657 +1223,677 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
           ),
         ),
 
-        // Segmented Pill: Retail | Invoice (matching Screenshot 6) + Challan/IGST options
+        // Segmented Pill: Retail | Invoice (Screenshots 7 & 8)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: isDark ? KhataColors.darkCard : Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: isDark
-                          ? KhataColors.darkBorder
-                          : KhataColors.lightBorder,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _CartSegPill(
-                          label: s.isHi ? 'रिटेल' : 'Retail',
-                          active:
-                              cart.docType == 'invoice' &&
-                              cart.billMode == 'retail',
-                          onTap: () => ref
-                              .read(cartProvider.notifier)
-                              .setBillMode('retail'),
-                        ),
-                      ),
-                      Expanded(
-                        child: _CartSegPill(
-                          label: s.isHi ? 'इनवॉइस (GST)' : 'Invoice',
-                          active:
-                              cart.docType == 'invoice' &&
-                              cart.billMode == 'invoice',
-                          onTap: () => ref
-                              .read(cartProvider.notifier)
-                              .setBillMode('invoice'),
-                        ),
-                      ),
-                    ],
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark ? KhataColors.darkCard : Colors.white,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: isDark
+                    ? KhataColors.darkBorder
+                    : KhataColors.lightBorder,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _CartSegPill(
+                    label: s.isHi ? 'रिटेल' : 'Retail',
+                    active: cart.billMode == 'retail',
+                    onTap: () =>
+                        ref.read(cartProvider.notifier).setBillMode('retail'),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              FilterChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  s.isHi ? 'चालान' : 'Challan',
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                selected: cart.docType == 'challan',
-                onSelected: (v) => ref
-                    .read(cartProvider.notifier)
-                    .setDocType(v ? 'challan' : 'invoice'),
-              ),
-              if (biz?.taxMode == TaxMode.indiaGst) ...[
-                const SizedBox(width: 4),
-                FilterChip(
-                  visualDensity: VisualDensity.compact,
-                  label: const Text('IGST', style: TextStyle(fontSize: 11.5)),
-                  selected: cart.isInterstate,
-                  onSelected: (v) =>
-                      ref.read(cartProvider.notifier).setInterstate(v),
+                Expanded(
+                  child: _CartSegPill(
+                    label: s.isHi ? 'इनवॉइस (GST)' : 'Invoice',
+                    active: cart.billMode == 'invoice',
+                    onTap: () =>
+                        ref.read(cartProvider.notifier).setBillMode('invoice'),
+                  ),
                 ),
               ],
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
 
-        // Quick Search Input ("Type item name or code")
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextField(
-            controller: _quickAddCtrl,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: s.isHi
-                  ? 'आइटम का नाम या कोड लिखें'
-                  : 'Type item name or code',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              suffixIcon: _quickAddCtrl.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _quickAddCtrl.clear();
-                        setState(() {});
-                      },
-                    )
-                  : null,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 11,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(
-                  color: isDark
-                      ? KhataColors.darkBorder
-                      : KhataColors.lightBorder,
+        if (cart.billMode == 'invoice')
+          Expanded(
+            child: CartInvoiceComposer(
+              paymentMode: _paymentMode,
+              onPaymentModeChanged: (mode) =>
+                  setState(() => _paymentMode = mode),
+              onPickCustomer: () => _showCustomerPicker(customers, s.isHi),
+              onAddCharge: () => _showAdditionalChargeSheet(symbol, s.isHi),
+              onAddDiscount: () =>
+                  _showBillDiscountDialog(totals, symbol, s.isHi),
+              onSaveInvoice: () => _completeCheckout(printReceipt: false),
+              saving: _saving,
+              onTapLineDiscount: (line) =>
+                  _showLineDiscountDialog(context, line, symbol),
+            ),
+          )
+        else ...[
+          // Quick Search Input ("Type item name or code")
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              controller: _quickAddCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: s.isHi
+                    ? 'आइटम का नाम या कोड लिखें'
+                    : 'Type item name or code',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _quickAddCtrl.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _quickAddCtrl.clear();
+                          setState(() {});
+                        },
+                      )
+                    : null,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? KhataColors.darkBorder
+                        : KhataColors.lightBorder,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        if (quickMatches.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-            child: Card(
-              child: Column(
-                children: [
-                  for (final p in quickMatches)
-                    ListTile(
-                      dense: true,
-                      leading: CategoryIconBadge(
-                        category: p.category,
-                        size: 34,
-                        iconSize: 17,
-                      ),
-                      title: Text(
-                        p.name,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      trailing: Text(
-                        '$symbol${p.sellPrice.toStringAsFixed(2)} +',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: KhataColors.brandIndigo,
+          if (quickMatches.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Card(
+                child: Column(
+                  children: [
+                    for (final p in quickMatches)
+                      ListTile(
+                        dense: true,
+                        leading: CategoryIconBadge(
+                          category: p.category,
+                          size: 34,
+                          iconSize: 17,
                         ),
+                        title: Text(
+                          p.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        trailing: Text(
+                          '$symbol${p.sellPrice.toStringAsFixed(2)} +',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: KhataColors.brandIndigo,
+                          ),
+                        ),
+                        onTap: () {
+                          ref.read(cartProvider.notifier).addProduct(p);
+                          _quickAddCtrl.clear();
+                          setState(() {});
+                        },
                       ),
-                      onTap: () {
-                        ref.read(cartProvider.notifier).addProduct(p);
-                        _quickAddCtrl.clear();
-                        setState(() {});
-                      },
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // Scrollable Cart Body
-        Expanded(
-          child: cart.lines.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+          // Scrollable Cart Body
+          Expanded(
+            child: cart.lines.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.shopping_bag_outlined,
+                          size: 46,
+                          color: isDark
+                              ? KhataColors.navInactive
+                              : KhataColors.mutedSlate,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          s.emptyCart,
+                          style: const TextStyle(color: KhataColors.mutedSlate),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     children: [
-                      Icon(
-                        Icons.shopping_bag_outlined,
-                        size: 46,
-                        color: isDark
-                            ? KhataColors.navInactive
-                            : KhataColors.mutedSlate,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        s.emptyCart,
-                        style: const TextStyle(color: KhataColors.mutedSlate),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  children: [
-                    // Item Cards
-                    for (int i = 0; i < cart.lines.length; i++) ...[
-                      _CartLineCard(
-                        line: cart.lines[i],
-                        lineTotal: totals.lineTaxes[i].lineTotal,
-                        symbol: symbol,
-                        isDark: isDark,
-                        onTapDiscount: () => _showLineDiscountDialog(
-                          context,
-                          cart.lines[i],
-                          symbol,
-                        ),
-                        onDec: () => ref
-                            .read(cartProvider.notifier)
-                            .updateQty(
-                              cart.lines[i].product.id,
-                              cart.lines[i].qty - 1,
-                            ),
-                        onInc: () => ref
-                            .read(cartProvider.notifier)
-                            .updateQty(
-                              cart.lines[i].product.id,
-                              cart.lines[i].qty + 1,
-                            ),
-                        onRemove: () => ref
-                            .read(cartProvider.notifier)
-                            .updateQty(cart.lines[i].product.id, 0),
-                        onTogglePack: () => ref
-                            .read(cartProvider.notifier)
-                            .togglePackMode(cart.lines[i].product.id),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    // Add Customer Row Card (Screenshot 9)
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => _showCustomerPicker(customers, s.isHi),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 14,
+                      // Item Cards
+                      for (int i = 0; i < cart.lines.length; i++) ...[
+                        _CartLineCard(
+                          line: cart.lines[i],
+                          lineTotal: totals.lineTaxes[i].lineTotal,
+                          symbol: symbol,
+                          isDark: isDark,
+                          onTapDiscount: () => _showLineDiscountDialog(
+                            context,
+                            cart.lines[i],
+                            symbol,
                           ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.person_add_alt_1_outlined,
-                                size: 20,
-                                color: isDark
-                                    ? KhataColors.navIndigoLight
-                                    : KhataColors.brandIndigo,
+                          onDec: () => ref
+                              .read(cartProvider.notifier)
+                              .updateQty(
+                                cart.lines[i].product.id,
+                                cart.lines[i].qty - 1,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  cart.selectedCustomer?.name ??
-                                      (s.isHi
-                                          ? 'ग्राहक जोड़ें'
-                                          : 'Add customer'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                  ),
-                                ),
+                          onInc: () => ref
+                              .read(cartProvider.notifier)
+                              .updateQty(
+                                cart.lines[i].product.id,
+                                cart.lines[i].qty + 1,
                               ),
-                              Text(
-                                cart.selectedCustomer == null
-                                    ? (s.isHi ? 'वैकल्पिक' : 'Optional')
-                                    : (cart.selectedCustomer!.phone.isEmpty
-                                          ? 'Selected'
-                                          : cart.selectedCustomer!.phone),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: KhataColors.mutedSlate,
-                                ),
-                              ),
-                            ],
-                          ),
+                          onRemove: () => ref
+                              .read(cartProvider.notifier)
+                              .updateQty(cart.lines[i].product.id, 0),
+                          onTogglePack: () => ref
+                              .read(cartProvider.notifier)
+                              .togglePackMode(cart.lines[i].product.id),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
+                        const SizedBox(height: 10),
+                      ],
 
-                    // Subtotal + Tax + Add Discount Card (Screenshot 9)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          children: [
-                            _SummaryRow(
-                              s.subtotal,
-                              '$symbol${totals.subtotal.toStringAsFixed(2)}',
+                      // Add Customer Row Card (Screenshot 9)
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _showCustomerPicker(customers, s.isHi),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
                             ),
-                            for (final ch in cart.extraCharges)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 2,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        ch.label,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: KhataColors.mutedSlate,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '+$symbol${ch.amount.toStringAsFixed(2)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    InkWell(
-                                      onTap: () => ref
-                                          .read(cartProvider.notifier)
-                                          .removeExtraCharge(ch.id),
-                                      child: const Icon(
-                                        Icons.close,
-                                        size: 16,
-                                        color: KhataColors.danger,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            if (totals.discountTotal > 0)
-                              _SummaryRow(
-                                s.discount,
-                                '-$symbol${totals.discountTotal.toStringAsFixed(2)}',
-                              ),
-                            if (totals.cgstTotal > 0) ...[
-                              _SummaryRow(
-                                'CGST',
-                                '$symbol${totals.cgstTotal.toStringAsFixed(2)}',
-                              ),
-                              _SummaryRow(
-                                'SGST',
-                                '$symbol${totals.sgstTotal.toStringAsFixed(2)}',
-                              ),
-                            ],
-                            if (totals.igstTotal > 0)
-                              _SummaryRow(
-                                'IGST / Tax',
-                                '$symbol${totals.igstTotal.toStringAsFixed(2)}',
-                              ),
-                            if (totals.roundOff.abs() > 0.001)
-                              _SummaryRow(
-                                s.roundOff,
-                                '$symbol${totals.roundOff.toStringAsFixed(2)}',
-                              ),
-                            const SizedBox(height: 10),
-                            Row(
+                            child: Row(
                               children: [
-                                Expanded(
-                                  child: FilledButton.tonalIcon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: KhataColors.softIndigo(
-                                        isDark,
-                                      ),
-                                      foregroundColor: KhataColors.brandIndigo,
-                                      shape: const StadiumBorder(),
-                                    ),
-                                    onPressed: () => _showAdditionalChargeSheet(
-                                      symbol,
-                                      s.isHi,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.add_box_outlined,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      s.isHi ? 'चार्ज जोड़ें' : 'Add charge',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: FilledButton.tonalIcon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: KhataColors.softEmerald(
-                                        isDark,
-                                      ),
-                                      foregroundColor: KhataColors.emerald,
-                                      shape: const StadiumBorder(),
-                                    ),
-                                    onPressed: () => _showBillDiscountDialog(
-                                      totals,
-                                      symbol,
-                                      s.isHi,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.percent_rounded,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      s.isHi ? 'छूट जोड़ें' : 'Add discount',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (activeOffers.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                height: 34,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    for (final o in activeOffers)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 6,
-                                        ),
-                                        child: ActionChip(
-                                          visualDensity: VisualDensity.compact,
-                                          avatar: const Icon(
-                                            Icons.local_offer,
-                                            size: 14,
-                                          ),
-                                          label: Text(
-                                            '${o.title} (${o.discountPct.toStringAsFixed(0)}%)',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                          onPressed: () {
-                                            final preDisc =
-                                                totals.subtotal +
-                                                totals.taxTotal;
-                                            if (preDisc < o.minBillAmount) {
-                                              ScaffoldMessenger.of(
-                                                context,
-                                              ).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    'Requires min bill $symbol${o.minBillAmount.toStringAsFixed(0)}',
-                                                  ),
-                                                ),
-                                              );
-                                              return;
-                                            }
-                                            final disc =
-                                                preDisc * o.discountPct / 100.0;
-                                            ref
-                                                .read(cartProvider.notifier)
-                                                .setBillDiscount(disc);
-                                          },
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Highlighted Total Card (Screenshot 9)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: KhataColors.softIndigo(isDark),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s.isHi ? 'कुल राशि' : 'Total',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                Icon(
+                                  Icons.person_add_alt_1_outlined,
+                                  size: 20,
                                   color: isDark
                                       ? KhataColors.navIndigoLight
                                       : KhataColors.brandIndigo,
                                 ),
-                              ),
-                              Text(
-                                '${cart.lines.length} ${cart.lines.length == 1 ? 'line' : 'lines'}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: KhataColors.mutedSlate,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            '$symbol${totals.grandTotal.toStringAsFixed(2)}',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: isDark
-                                  ? KhataColors.navIndigoLight
-                                  : KhataColors.brandIndigo,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-
-        // Bottom Payment Mode Chips + Hold/Print & Collect Button (Screenshots 9 & 10)
-        if (cart.lines.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            decoration: BoxDecoration(
-              color: isDark ? KhataColors.darkSurface : Colors.white,
-              border: Border(
-                top: BorderSide(
-                  color: isDark
-                      ? KhataColors.darkBorder
-                      : KhataColors.lightBorder,
-                ),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 40,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final m in [
-                        ('cash', s.cash, Icons.payments_outlined),
-                        ('card', s.card, Icons.credit_card_outlined),
-                        ('upi', 'QR Pay', Icons.qr_code_2_rounded),
-                        (
-                          'transfer',
-                          s.isHi ? 'बैंक' : 'Transfer',
-                          Icons.account_balance_outlined,
-                        ),
-                        ('due', s.isHi ? 'उधार' : 'Pay Later', Icons.schedule),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            labelPadding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                            ),
-                            avatar: Icon(
-                              m.$3,
-                              size: 15,
-                              color: _paymentMode == m.$1
-                                  ? Colors.white
-                                  : KhataColors.brandIndigo,
-                            ),
-                            label: Text(
-                              m.$2,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: _paymentMode == m.$1
-                                    ? Colors.white
-                                    : null,
-                              ),
-                            ),
-                            selected: _paymentMode == m.$1,
-                            selectedColor: KhataColors.brandIndigo,
-                            backgroundColor: isDark
-                                ? KhataColors.darkCard
-                                : KhataColors.lightBg,
-                            shape: const StadiumBorder(),
-                            onSelected: (_) async {
-                              if (m.$1 == 'due' &&
-                                  cart.selectedCustomer == null) {
-                                final ok = await _promptPayLaterCustomer(
-                                  customers,
-                                  s.isHi,
-                                );
-                                if (!ok) return;
-                              }
-                              setState(() => _paymentMode = m.$1);
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          side: BorderSide(
-                            color: isDark
-                                ? KhataColors.darkBorder
-                                : KhataColors.lightBorder,
-                          ),
-                        ),
-                        onPressed: _saving
-                            ? null
-                            : () {
-                                ref
-                                    .read(heldCartsProvider.notifier)
-                                    .parkCart(cart, totals.grandTotal);
-                                ref.read(cartProvider.notifier).clear();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      s.isHi
-                                          ? 'बिल होल्ड पर सेव हो गया!'
-                                          : 'Bill put on Hold!',
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    cart.selectedCustomer?.name ??
+                                        (s.isHi
+                                            ? 'ग्राहक जोड़ें'
+                                            : 'Add customer'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
                                     ),
                                   ),
-                                );
-                              },
-                        icon: const Icon(Icons.pause_circle_outline, size: 18),
-                        label: Text(s.isHi ? 'होल्ड' : 'Hold'),
+                                ),
+                                Text(
+                                  cart.selectedCustomer == null
+                                      ? (s.isHi ? 'वैकल्पिक' : 'Optional')
+                                      : (cart.selectedCustomer!.phone.isEmpty
+                                            ? 'Selected'
+                                            : cart.selectedCustomer!.phone),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: KhataColors.mutedSlate,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
+                      const SizedBox(height: 10),
+
+                      // Subtotal + Tax + Add Discount Card (Screenshot 9)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            children: [
+                              _SummaryRow(
+                                s.subtotal,
+                                '$symbol${totals.subtotal.toStringAsFixed(2)}',
+                              ),
+                              for (final ch in cart.extraCharges)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          ch.label,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: KhataColors.mutedSlate,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '+$symbol${ch.amount.toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      InkWell(
+                                        onTap: () => ref
+                                            .read(cartProvider.notifier)
+                                            .removeExtraCharge(ch.id),
+                                        child: const Icon(
+                                          Icons.close,
+                                          size: 16,
+                                          color: KhataColors.danger,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (totals.discountTotal > 0)
+                                _SummaryRow(
+                                  s.discount,
+                                  '-$symbol${totals.discountTotal.toStringAsFixed(2)}',
+                                ),
+                              if (totals.cgstTotal > 0) ...[
+                                _SummaryRow(
+                                  'CGST',
+                                  '$symbol${totals.cgstTotal.toStringAsFixed(2)}',
+                                ),
+                                _SummaryRow(
+                                  'SGST',
+                                  '$symbol${totals.sgstTotal.toStringAsFixed(2)}',
+                                ),
+                              ],
+                              if (totals.igstTotal > 0)
+                                _SummaryRow(
+                                  'IGST / Tax',
+                                  '$symbol${totals.igstTotal.toStringAsFixed(2)}',
+                                ),
+                              if (totals.roundOff.abs() > 0.001)
+                                _SummaryRow(
+                                  s.roundOff,
+                                  '$symbol${totals.roundOff.toStringAsFixed(2)}',
+                                ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.tonalIcon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: KhataColors.softIndigo(
+                                          isDark,
+                                        ),
+                                        foregroundColor:
+                                            KhataColors.brandIndigo,
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () =>
+                                          _showAdditionalChargeSheet(
+                                            symbol,
+                                            s.isHi,
+                                          ),
+                                      icon: const Icon(
+                                        Icons.add_box_outlined,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        s.isHi ? 'चार्ज जोड़ें' : 'Add charge',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton.tonalIcon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            KhataColors.softEmerald(isDark),
+                                        foregroundColor: KhataColors.emerald,
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () => _showBillDiscountDialog(
+                                        totals,
+                                        symbol,
+                                        s.isHi,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.percent_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        s.isHi ? 'छूट जोड़ें' : 'Add discount',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (activeOffers.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  height: 34,
+                                  child: ListView(
+                                    scrollDirection: Axis.horizontal,
+                                    children: [
+                                      for (final o in activeOffers)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 6,
+                                          ),
+                                          child: ActionChip(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            avatar: const Icon(
+                                              Icons.local_offer,
+                                              size: 14,
+                                            ),
+                                            label: Text(
+                                              '${o.title} (${o.discountPct.toStringAsFixed(0)}%)',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            onPressed: () {
+                                              final preDisc =
+                                                  totals.subtotal +
+                                                  totals.taxTotal;
+                                              if (preDisc < o.minBillAmount) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Requires min bill $symbol${o.minBillAmount.toStringAsFixed(0)}',
+                                                    ),
+                                                  ),
+                                                );
+                                                return;
+                                              }
+                                              final disc =
+                                                  preDisc *
+                                                  o.discountPct /
+                                                  100.0;
+                                              ref
+                                                  .read(cartProvider.notifier)
+                                                  .setBillDiscount(disc);
+                                            },
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Highlighted Total Card (Screenshot 9)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: KhataColors.softIndigo(isDark),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.isHi ? 'कुल राशि' : 'Total',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark
+                                        ? KhataColors.navIndigoLight
+                                        : KhataColors.brandIndigo,
+                                  ),
+                                ),
+                                Text(
+                                  '${cart.lines.length} ${cart.lines.length == 1 ? 'line' : 'lines'}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: KhataColors.mutedSlate,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              '$symbol${totals.grandTotal.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? KhataColors.navIndigoLight
+                                    : KhataColors.brandIndigo,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+
+          // Bottom Payment Mode Chips + Hold/Print & Collect Button (Screenshots 9 & 10)
+          if (cart.lines.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              decoration: BoxDecoration(
+                color: isDark ? KhataColors.darkSurface : Colors.white,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark
+                        ? KhataColors.darkBorder
+                        : KhataColors.lightBorder,
+                  ),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 40,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final m in [
+                          ('cash', s.cash, Icons.payments_outlined),
+                          ('card', s.card, Icons.credit_card_outlined),
+                          ('upi', 'QR Pay', Icons.qr_code_2_rounded),
+                          (
+                            'transfer',
+                            s.isHi ? 'बैंक' : 'Transfer',
+                            Icons.account_balance_outlined,
+                          ),
+                          (
+                            'due',
+                            s.isHi ? 'उधार' : 'Pay Later',
+                            Icons.schedule,
+                          ),
+                          (
+                            'split',
+                            s.isHi ? 'स्प्लिट' : 'Split',
+                            Icons.call_split_rounded,
+                          ),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              avatar: Icon(
+                                m.$3,
+                                size: 15,
+                                color:
+                                    (m.$1 == 'split'
+                                        ? _paymentMode.startsWith('split:')
+                                        : _paymentMode == m.$1)
+                                    ? Colors.white
+                                    : KhataColors.brandIndigo,
+                              ),
+                              label: Text(
+                                m.$2,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color:
+                                      (m.$1 == 'split'
+                                          ? _paymentMode.startsWith('split:')
+                                          : _paymentMode == m.$1)
+                                      ? Colors.white
+                                      : null,
+                                ),
+                              ),
+                              selected: m.$1 == 'split'
+                                  ? _paymentMode.startsWith('split:')
+                                  : _paymentMode == m.$1,
+                              selectedColor: KhataColors.brandIndigo,
+                              backgroundColor: isDark
+                                  ? KhataColors.darkCard
+                                  : KhataColors.lightBg,
+                              shape: const StadiumBorder(),
+                              onSelected: (_) async {
+                                if (m.$1 == 'split') {
+                                  await _showSplitPaymentSheet(
+                                    totals.grandTotal,
+                                    symbol,
+                                    customers,
+                                    s.isHi,
+                                  );
+                                  return;
+                                }
+                                if (m.$1 == 'due' &&
+                                    cart.selectedCustomer == null) {
+                                  final ok = await _promptPayLaterCustomer(
+                                    customers,
+                                    s.isHi,
+                                  );
+                                  if (!ok) return;
+                                }
+                                setState(() {
+                                  _paymentMode = m.$1;
+                                  _splitDueAmount = 0.0;
+                                });
+                              },
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SizedBox(
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      SizedBox(
                         height: 48,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: KhataColors.brandIndigo,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
                             shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: isDark
+                                  ? KhataColors.darkBorder
+                                  : KhataColors.lightBorder,
+                            ),
                           ),
                           onPressed: _saving
                               ? null
-                              : () => _completeCheckout(printReceipt: false),
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  cart.docType == 'invoice'
-                                      ? '${s.isHi ? 'बिल बनाएँ' : 'Collect'} $symbol${totals.grandTotal.toStringAsFixed(2)}'
-                                      : '${s.saveBill} ($symbol${totals.grandTotal.toStringAsFixed(2)})',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
-                                  ),
-                                ),
+                              : () {
+                                  ref
+                                      .read(heldCartsProvider.notifier)
+                                      .parkCart(cart, totals.grandTotal);
+                                  ref.read(cartProvider.notifier).clear();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        s.isHi
+                                            ? 'बिल होल्ड पर सेव हो गया!'
+                                            : 'Bill put on Hold!',
+                                      ),
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(
+                            Icons.pause_circle_outline,
+                            size: 18,
+                          ),
+                          label: Text(s.isHi ? 'होल्ड' : 'Hold'),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: KhataColors.brandIndigo,
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: _saving
+                                ? null
+                                : () => _completeCheckout(printReceipt: false),
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    cart.docType == 'invoice'
+                                        ? '${s.isHi ? 'बिल बनाएँ' : 'Collect'} $symbol${totals.grandTotal.toStringAsFixed(2)}'
+                                        : '${s.saveBill} ($symbol${totals.grandTotal.toStringAsFixed(2)})',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
+        ],
       ],
     );
   }
@@ -1609,9 +1956,16 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
     final latestCart = ref.read(cartProvider);
     setState(() => _saving = true);
     try {
-      final paid = (latestCart.docType != 'invoice' || _paymentMode == 'due')
+      final paid = latestCart.docType != 'invoice'
           ? 0.0
-          : totals.grandTotal;
+          : (_paymentMode == 'due'
+                ? 0.0
+                : (_paymentMode.startsWith('split:')
+                      ? (totals.grandTotal - _splitDueAmount).clamp(
+                          0.0,
+                          totals.grandTotal,
+                        )
+                      : totals.grandTotal));
       final db = ref.read(khataDbProvider);
       final inv = await db.saveInvoice(
         biz: biz,
@@ -1623,6 +1977,7 @@ class _CartCheckoutPanelState extends ConsumerState<CartCheckoutPanel> {
         partyName: latestCart.selectedCustomer?.name ?? 'Walk-in Customer',
         paidAmount: paid,
         paymentModes: _paymentMode,
+        extraMeta: latestCart.invoiceMeta,
       );
       ref.read(cartProvider.notifier).clear();
       ref.invalidate(productsProvider);

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../models/models.dart';
+
 /// 7 Invoice & Receipt Paper Layouts inspired by Khazana (`gd`, `lg`, `fr`, `bn`, `ph`, `rt`, `tl`).
 enum InvoiceLayoutStyle {
   a4Modern('a4_modern', 'Modern Accent (A4)', 'Accent header + cards', false),
@@ -714,4 +716,107 @@ enum ProductLabelStyle {
   final String id;
   final String label;
   const ProductLabelStyle(this.id, this.label);
+}
+
+class TaxRateSummary {
+  final double taxRate;
+  final double taxableValue;
+  final double cgst;
+  final double sgst;
+  final double igst;
+
+  const TaxRateSummary({
+    required this.taxRate,
+    required this.taxableValue,
+    required this.cgst,
+    required this.sgst,
+    required this.igst,
+  });
+
+  double get totalTax => cgst + sgst + igst;
+}
+
+class HsnTaxSummary {
+  final String hsnCode;
+  final double taxRate;
+  final double taxableValue;
+  final double cgst;
+  final double sgst;
+  final double igst;
+
+  const HsnTaxSummary({
+    required this.hsnCode,
+    required this.taxRate,
+    required this.taxableValue,
+    required this.cgst,
+    required this.sgst,
+    required this.igst,
+  });
+
+  double get totalTax => cgst + sgst + igst;
+}
+
+/// Groups invoice line items by GST rate for template tax summary sub-tables.
+List<TaxRateSummary> computeTaxRateSummaries(List<InvoiceLineRecord> items) {
+  final map = <double, _TaxBucket>{};
+  for (final it in items) {
+    final tax = it.cgst + it.sgst + it.igst;
+    if (it.taxRate <= 0 && tax <= 0) continue;
+    final taxable = (it.lineTotal - tax).clamp(0.0, double.infinity);
+    final b = map.putIfAbsent(it.taxRate, () => _TaxBucket());
+    b.taxable += taxable;
+    b.cgst += it.cgst;
+    b.sgst += it.sgst;
+    b.igst += it.igst;
+  }
+  final rates = map.keys.toList()..sort();
+  return [
+    for (final r in rates)
+      TaxRateSummary(
+        taxRate: r,
+        taxableValue: map[r]!.taxable,
+        cgst: map[r]!.cgst,
+        sgst: map[r]!.sgst,
+        igst: map[r]!.igst,
+      ),
+  ];
+}
+
+/// Groups invoice line items by HSN/SAC code and GST rate for Traditional GST tables.
+List<HsnTaxSummary> computeHsnSummaries(List<InvoiceLineRecord> items) {
+  final map = <String, ({String hsn, double rate, _TaxBucket bucket})>{};
+  for (final it in items) {
+    final tax = it.cgst + it.sgst + it.igst;
+    if (it.taxRate <= 0 && tax <= 0) continue;
+    final taxable = (it.lineTotal - tax).clamp(0.0, double.infinity);
+    final hsn = it.hsnCode.trim().isEmpty ? '-' : it.hsnCode.trim();
+    final key = '$hsn|${it.taxRate}';
+    final entry = map.putIfAbsent(
+      key,
+      () => (hsn: hsn, rate: it.taxRate, bucket: _TaxBucket()),
+    );
+    entry.bucket.taxable += taxable;
+    entry.bucket.cgst += it.cgst;
+    entry.bucket.sgst += it.sgst;
+    entry.bucket.igst += it.igst;
+  }
+  final list = map.values.toList()..sort((a, b) => a.hsn.compareTo(b.hsn));
+  return [
+    for (final e in list)
+      HsnTaxSummary(
+        hsnCode: e.hsn,
+        taxRate: e.rate,
+        taxableValue: e.bucket.taxable,
+        cgst: e.bucket.cgst,
+        sgst: e.bucket.sgst,
+        igst: e.bucket.igst,
+      ),
+  ];
+}
+
+class _TaxBucket {
+  double taxable = 0;
+  double cgst = 0;
+  double sgst = 0;
+  double igst = 0;
 }

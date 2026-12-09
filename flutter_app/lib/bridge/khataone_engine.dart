@@ -922,6 +922,30 @@ class KhataOfflineDb {
     }).toList();
   }
 
+  Future<InvoiceExtraMeta> getInvoiceMeta(String invoiceId) async {
+    if (invoiceId.isEmpty) return const InvoiceExtraMeta();
+    final raw = await getKv('invoice_meta_$invoiceId');
+    return InvoiceExtraMeta.fromJsonString(raw);
+  }
+
+  Future<String> peekNextBillNo(String businessId, String docType) async {
+    final database = await db;
+    final countRes = await database.rawQuery(
+      'SELECT COUNT(*) as c FROM invoices WHERE business_id = ? AND doc_type = ?',
+      [businessId, docType],
+    );
+    final seq = ((countRes.first['c'] as int?) ?? 0) + 1;
+    final prefix = switch (docType) {
+      'estimate' => 'EST',
+      'proforma' => 'PRF',
+      'sale_order' => 'SO',
+      'challan' => 'DC',
+      'return' => 'RET',
+      _ => 'INV',
+    };
+    return '$prefix-${seq.toString().padLeft(4, '0')}';
+  }
+
   Future<InvoiceRecord> saveInvoice({
     required BusinessProfile biz,
     required String docType,
@@ -932,10 +956,12 @@ class KhataOfflineDb {
     required String partyName,
     required double paidAmount,
     required String paymentModes,
+    InvoiceExtraMeta? extraMeta,
   }) async {
     final database = await db;
     final id = _uuid.v4();
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now =
+        extraMeta?.invoiceDateMs ?? DateTime.now().millisecondsSinceEpoch;
     final countRes = await database.rawQuery(
       'SELECT COUNT(*) as c FROM invoices WHERE business_id = ? AND doc_type = ?',
       [biz.id, docType],
@@ -943,6 +969,8 @@ class KhataOfflineDb {
     final seq = ((countRes.first['c'] as int?) ?? 0) + 1;
     final prefix = switch (docType) {
       'estimate' => 'EST',
+      'proforma' => 'PRF',
+      'sale_order' => 'SO',
       'challan' => 'DC',
       'return' => 'RET',
       _ => 'INV',
@@ -1047,6 +1075,10 @@ class KhataOfflineDb {
         }
       }
     });
+
+    if (extraMeta != null && !extraMeta.isEmpty) {
+      await setKv('invoice_meta_$id', extraMeta.toJsonString());
+    }
 
     await logActivity(
       businessId: biz.id,

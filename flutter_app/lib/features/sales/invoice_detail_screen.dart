@@ -45,6 +45,7 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
     BusinessProfile biz,
     InvoiceRecord inv,
     InvoiceTemplateConfig cfg,
+    InvoiceExtraMeta meta,
   ) async {
     setState(() => _sharing = true);
     try {
@@ -52,6 +53,7 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
         biz: biz,
         inv: inv,
         cfg: cfg,
+        extraMeta: meta,
       );
       final dir = await getTemporaryDirectory();
       final file = File(p.join(dir.path, '${inv.billNo}.pdf'));
@@ -77,6 +79,9 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
     final cfg =
         ref.watch(invoiceTemplateProvider).valueOrNull ??
         const InvoiceTemplateConfig();
+    final extraMeta =
+        ref.watch(invoiceMetaProvider(inv.id)).valueOrNull ??
+        const InvoiceExtraMeta();
     final symbol = biz.currencySymbol;
     final dt = DateTime.fromMillisecondsSinceEpoch(inv.createdAt);
     final dateShort = DateFormat('dd/MM/yy').format(dt);
@@ -134,296 +139,306 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
               ],
             ),
             child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: DefaultTextStyle(
-                style: const TextStyle(color: Colors.black87, fontSize: 13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (biz.logoPath.trim().isNotEmpty) ...[
-                      Center(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SafeShopLogo(
-                            logoPath: biz.logoPath,
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                            fallback: const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Text(
-                      biz.name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    if (biz.phone.isNotEmpty)
-                      Text(
-                        'Ph: ${biz.phone}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    if (biz.gstin.isNotEmpty)
-                      Text(
-                        'GSTIN: ${biz.gstin}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      inv.docType == 'estimate'
-                          ? 'ESTIMATE'
-                          : (inv.docType == 'challan'
-                                ? 'DELIVERY CHALLAN'
-                                : (inv.docType == 'return'
-                                      ? 'CREDIT NOTE / RETURN'
-                                      : 'TAX INVOICE')),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const _ReceiptDashedDivider(verticalSpace: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: cfg.paperSize == '58mm' ? 215.0 : 255.0,
+                  ),
+                  child: DefaultTextStyle(
+                    style: const TextStyle(color: Colors.black87, fontSize: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Bill No: ${inv.billNo}'),
-                              const SizedBox(height: 3),
-                              Text('Time: $timeStr'),
-                              if (inv.partyName.isNotEmpty &&
-                                  inv.partyName != 'Walk-in Customer') ...[
-                                const SizedBox(height: 3),
-                                Text('Customer: ${inv.partyName}'),
-                              ],
-                            ],
+                        if (biz.logoPath.trim().isNotEmpty) ...[
+                          Center(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SafeShopLogo(
+                                logoPath: biz.logoPath,
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                fallback: const SizedBox.shrink(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        Text(
+                          biz.name,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        if (biz.phone.isNotEmpty)
+                          Text(
+                            'Ph: ${biz.phone}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        if (biz.gstin.isNotEmpty)
+                          Text(
+                            'GSTIN: ${biz.gstin}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          switch (inv.docType) {
+                            'estimate' => 'ESTIMATE',
+                            'proforma' => 'PROFORMA INVOICE',
+                            'sale_order' => 'SALE ORDER',
+                            'challan' => 'DELIVERY CHALLAN',
+                            'return' => 'CREDIT NOTE / RETURN',
+                            _ => 'TAX INVOICE',
+                          },
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        const _ReceiptDashedDivider(verticalSpace: 14),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Date: $dateShort'),
-                            const SizedBox(height: 3),
-                            Text('Items: ${inv.items.length}'),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Bill No: ${inv.billNo}'),
+                                  const SizedBox(height: 3),
+                                  Text('Time: $timeStr'),
+                                  if (inv.partyName.isNotEmpty &&
+                                      inv.partyName != 'Walk-in Customer') ...[
+                                    const SizedBox(height: 3),
+                                    Text('Customer: ${inv.partyName}'),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text('Date: $dateShort'),
+                                const SizedBox(height: 3),
+                                Text('Items: ${inv.items.length}'),
+                              ],
+                            ),
                           ],
                         ),
-                      ],
-                    ),
-                    if (biz.taxMode == TaxMode.indiaGst) ...[
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Reverse charge: No',
-                        style: TextStyle(fontSize: 12.5, color: Colors.black54),
-                      ),
-                    ],
-                    const Divider(
-                      height: 16,
-                      thickness: 1,
-                      color: Colors.black87,
-                    ),
-                    const Row(
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: Text(
-                            'Item',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                        if (biz.taxMode == TaxMode.indiaGst) ...[
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Reverse charge: No',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.black54,
+                            ),
                           ),
+                        ],
+                        const Divider(
+                          height: 16,
+                          thickness: 1,
+                          color: Colors.black87,
                         ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            'Qty',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            'Amount',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(
-                      height: 10,
-                      thickness: 1,
-                      color: Colors.black87,
-                    ),
-                    for (final it in inv.items)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
+                        const Row(
                           children: [
-                            Expanded(flex: 5, child: Text(it.name)),
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                'Item',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
                             Expanded(
                               flex: 2,
                               child: Text(
-                                it.qty.toStringAsFixed(it.qty % 1 == 0 ? 0 : 1),
+                                'Qty',
                                 textAlign: TextAlign.right,
+                                style: TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
                             Expanded(
                               flex: 3,
                               child: Text(
-                                it.lineTotal.toStringAsFixed(2),
+                                'Amount',
                                 textAlign: TextAlign.right,
+                                style: TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    const _ReceiptDashedDivider(verticalSpace: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 4,
-                          child: Text(
-                            'Total Qty: ${totalQty.toStringAsFixed(totalQty % 1 == 0 ? 0 : 1)}',
-                            style: const TextStyle(color: Colors.black54),
-                          ),
+                        const Divider(
+                          height: 10,
+                          thickness: 1,
+                          color: Colors.black87,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 6,
-                          child: Column(
-                            children: [
-                              _ReceiptSummaryLine(
-                                label: inv.taxTotal > 0
-                                    ? 'Taxable value'
-                                    : 'Subtotal',
-                                value: inv.subtotal.toStringAsFixed(2),
-                              ),
-                              if (inv.taxTotal > 0) ...[
-                                if (cgstSum > 0)
-                                  _ReceiptSummaryLine(
-                                    label: 'CGST$halfRateLabel',
-                                    value: cgstSum.toStringAsFixed(2),
+                        for (final it in inv.items)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Expanded(flex: 5, child: Text(it.name)),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    it.qty.toStringAsFixed(
+                                      it.qty % 1 == 0 ? 0 : 1,
+                                    ),
+                                    textAlign: TextAlign.right,
                                   ),
-                                if (sgstSum > 0)
-                                  _ReceiptSummaryLine(
-                                    label: 'SGST$halfRateLabel',
-                                    value: sgstSum.toStringAsFixed(2),
+                                ),
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(
+                                    it.lineTotal.toStringAsFixed(2),
+                                    textAlign: TextAlign.right,
                                   ),
-                                if (igstSum > 0)
-                                  _ReceiptSummaryLine(
-                                    label: 'IGST$fullRateLabel',
-                                    value: igstSum.toStringAsFixed(2),
-                                  ),
-                                if (cgstSum == 0 &&
-                                    sgstSum == 0 &&
-                                    igstSum == 0)
-                                  _ReceiptSummaryLine(
-                                    label: 'Tax',
-                                    value: inv.taxTotal.toStringAsFixed(2),
-                                  ),
+                                ),
                               ],
-                              if (inv.discountTotal > 0)
-                                _ReceiptSummaryLine(
-                                  label: 'Discount',
-                                  value:
-                                      '-${inv.discountTotal.toStringAsFixed(2)}',
-                                ),
-                              if (inv.roundOff.abs() > 0.001)
-                                _ReceiptSummaryLine(
-                                  label: 'Round off',
-                                  value:
-                                      '${inv.roundOff >= 0 ? '+' : ''}${inv.roundOff.toStringAsFixed(2)}',
-                                ),
-                            ],
+                            ),
                           ),
+                        const _ReceiptDashedDivider(verticalSpace: 12),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                'Total Qty: ${totalQty.toStringAsFixed(totalQty % 1 == 0 ? 0 : 1)}',
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              flex: 7,
+                              child: Column(
+                                children: [
+                                  _ReceiptSummaryLine(
+                                    label: inv.taxTotal > 0
+                                        ? 'Taxable value'
+                                        : 'Subtotal',
+                                    value: inv.subtotal.toStringAsFixed(2),
+                                  ),
+                                  if (inv.taxTotal > 0) ...[
+                                    if (cgstSum > 0)
+                                      _ReceiptSummaryLine(
+                                        label: 'CGST$halfRateLabel',
+                                        value: cgstSum.toStringAsFixed(2),
+                                      ),
+                                    if (sgstSum > 0)
+                                      _ReceiptSummaryLine(
+                                        label: 'SGST$halfRateLabel',
+                                        value: sgstSum.toStringAsFixed(2),
+                                      ),
+                                    if (igstSum > 0)
+                                      _ReceiptSummaryLine(
+                                        label: 'IGST$fullRateLabel',
+                                        value: igstSum.toStringAsFixed(2),
+                                      ),
+                                    if (cgstSum == 0 &&
+                                        sgstSum == 0 &&
+                                        igstSum == 0)
+                                      _ReceiptSummaryLine(
+                                        label: 'Tax',
+                                        value: inv.taxTotal.toStringAsFixed(2),
+                                      ),
+                                  ],
+                                  if (inv.discountTotal > 0)
+                                    _ReceiptSummaryLine(
+                                      label: 'Discount',
+                                      value:
+                                          '-${inv.discountTotal.toStringAsFixed(2)}',
+                                    ),
+                                  if (inv.roundOff.abs() > 0.001)
+                                    _ReceiptSummaryLine(
+                                      label: 'Round off',
+                                      value:
+                                          '${inv.roundOff >= 0 ? '+' : ''}${inv.roundOff.toStringAsFixed(2)}',
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    const Divider(
-                      height: 16,
-                      thickness: 1.2,
-                      color: Colors.black87,
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Grand Total',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
+                        const Divider(
+                          height: 16,
+                          thickness: 1.2,
+                          color: Colors.black87,
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Grand Total',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              '$symbol${inv.grandTotal.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(
+                          height: 16,
+                          thickness: 1.2,
+                          color: Colors.black87,
                         ),
                         Text(
-                          '$symbol${inv.grandTotal.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
+                          formatAmountInWords(
+                            inv.grandTotal,
+                            currencyCode: biz.currencyCode,
                           ),
+                          style: const TextStyle(color: Colors.black54),
                         ),
-                      ],
-                    ),
-                    const Divider(
-                      height: 16,
-                      thickness: 1.2,
-                      color: Colors.black87,
-                    ),
-                    Text(
-                      formatAmountInWords(
-                        inv.grandTotal,
-                        currencyCode: biz.currencyCode,
-                      ),
-                      style: const TextStyle(color: Colors.black54),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Paid by'),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Paid by'),
+                            Text(
+                              inv.status == 'cancelled'
+                                  ? 'CANCELLED'
+                                  : formatPaymentLabel(inv.paymentModes),
+                              style: TextStyle(
+                                fontWeight: inv.status == 'cancelled'
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                                color: inv.status == 'cancelled'
+                                    ? KhataColors.danger
+                                    : Colors.black87,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const _ReceiptDashedDivider(verticalSpace: 14),
                         Text(
-                          inv.status == 'cancelled'
-                              ? 'CANCELLED'
-                              : formatPaymentLabel(inv.paymentModes),
-                          style: TextStyle(
-                            fontWeight: inv.status == 'cancelled'
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: inv.status == 'cancelled'
-                                ? KhataColors.danger
-                                : Colors.black87,
-                          ),
+                          cfg.footerNote,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 11.5),
                         ),
                       ],
                     ),
-                    const _ReceiptDashedDivider(verticalSpace: 16),
-                    Text(
-                      cfg.footerNote,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Powered by KhataOne',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 10, color: Colors.black38),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -536,7 +551,9 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: _sharing ? null : () => _sharePdf(biz, inv, cfg),
+                  onPressed: _sharing
+                      ? null
+                      : () => _sharePdf(biz, inv, cfg, extraMeta),
                   icon: const Icon(Icons.share_outlined),
                   label: Text(
                     _sharing
@@ -558,6 +575,7 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
                     biz: biz,
                     inv: inv,
                     cfg: cfg,
+                    extraMeta: extraMeta,
                   ),
                   icon: const Icon(Icons.print_outlined),
                   label: Text(

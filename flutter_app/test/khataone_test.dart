@@ -189,6 +189,125 @@ void main() {
     );
   });
 
+  test('InvoiceExtraMeta, tax rate & HSN summaries and A4 look previews work cleanly', () async {
+    const meta = InvoiceExtraMeta(
+      poNumber: 'PO-2041',
+      vehicleNo: 'MH 12 AB 3456',
+      transporter: 'Sri Ram Logistics',
+      reverseCharge: true,
+      shipToName: 'Sharma Godown',
+      shipToAddress: 'Plot 18, MIDC Bhosari',
+      terms: 'Goods once sold will not be taken back.',
+      validDays: 30,
+    );
+    final decoded = InvoiceExtraMeta.fromJsonString(meta.toJsonString());
+    expect(decoded.poNumber, 'PO-2041');
+    expect(decoded.reverseCharge, isTrue);
+    expect(decoded.shipToName, 'Sharma Godown');
+    expect(decoded.validDays, 30);
+
+    const biz = BusinessProfile(
+      id: 'b1',
+      name: 'Test Shop',
+      taxMode: TaxMode.indiaGst,
+      gstin: '27AAAAA0000A1Z5',
+      bankName: 'HDFC Bank',
+      bankAccountNo: '50100123456789',
+      bankIfsc: 'HDFC0001234',
+      upiId: 'test@upi',
+    );
+    final inv = buildSamplePreviewInvoice(biz);
+    final rates = computeTaxRateSummaries(inv.items);
+    final hsns = computeHsnSummaries(inv.items);
+    expect(rates.length, 2); // 5% and 12%
+    expect(hsns.length, 3); // 0405, 0902, 1006
+
+    final tradBytes = await InvoicePdfBuilder.buildPdf(
+      biz: biz,
+      inv: inv,
+      cfg: const InvoiceTemplateConfig(lookId: 'traditional'),
+      extraMeta: decoded,
+    );
+    expect(tradBytes.length, greaterThan(500));
+  });
+
+  testWidgets(
+    'LiveInvoicePaperPreview renders Modern, Grid, Traditional & Black & white looks cleanly',
+    (tester) async {
+      const biz = BusinessProfile(
+        id: 'b1',
+        name: 'Test Mart',
+        gstin: '27AAAAA0000A1Z5',
+        bankName: 'HDFC Bank',
+        bankAccountNo: '501001234',
+        bankIfsc: 'HDFC0001234',
+      );
+      final inv = buildSamplePreviewInvoice(biz);
+      const meta = InvoiceExtraMeta(
+        poNumber: 'PO-99',
+        shipToName: 'Warehouse 2',
+      );
+
+      for (final lookId in [
+        'modern',
+        'classic',
+        'minimal',
+        'grid',
+        'fresh',
+        'traditional',
+        'black_white',
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: LiveInvoicePaperPreview(
+                  biz: biz,
+                  inv: inv,
+                  cfg: InvoiceTemplateConfig(lookId: lookId),
+                  extraMeta: meta,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Warehouse 2'), findsOneWidget);
+      }
+
+      // Fixed thermal paper sizes (58mm = 215px, 80mm = 260px)
+      expect(formatPaymentLabel('split:cash=10.00,upi=10.00'), 'Cash + QR Pay');
+      for (final th in const [
+        (size: '58mm', width: 215.0),
+        (size: '80mm', width: 260.0),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: LiveInvoicePaperPreview(
+                  biz: biz,
+                  inv: inv,
+                  cfg: InvoiceTemplateConfig(
+                    paperSize: th.size,
+                    layout: th.size == '58mm'
+                        ? InvoiceLayoutStyle.thermal58mm
+                        : InvoiceLayoutStyle.thermal80mm,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate((w) => w is SizedBox && w.width == th.width),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
   testWidgets('Zero-login smoke widget renders POS header text', (
     tester,
   ) async {

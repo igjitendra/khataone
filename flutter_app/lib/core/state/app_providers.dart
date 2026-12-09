@@ -344,8 +344,10 @@ class CartState {
   final double billDiscount;
   final bool isInterstate;
   final String billMode; // 'retail' | 'invoice'
-  final String docType; // 'invoice' | 'estimate' | 'challan'
+  final String
+  docType; // 'invoice' | 'estimate' | 'proforma' | 'sale_order' | 'challan'
   final PartyAccount? selectedCustomer;
+  final InvoiceExtraMeta invoiceMeta;
 
   const CartState({
     this.lines = const [],
@@ -355,6 +357,7 @@ class CartState {
     this.billMode = 'retail',
     this.docType = 'invoice',
     this.selectedCustomer,
+    this.invoiceMeta = const InvoiceExtraMeta(),
   });
 
   int get totalItemsCount => lines.length;
@@ -369,6 +372,7 @@ class CartState {
     String? docType,
     PartyAccount? selectedCustomer,
     bool clearCustomer = false,
+    InvoiceExtraMeta? invoiceMeta,
   }) {
     return CartState(
       lines: lines ?? this.lines,
@@ -380,6 +384,7 @@ class CartState {
       selectedCustomer: clearCustomer
           ? null
           : (selectedCustomer ?? this.selectedCustomer),
+      invoiceMeta: invoiceMeta ?? this.invoiceMeta,
     );
   }
 }
@@ -470,12 +475,22 @@ class CartNotifier extends StateNotifier<CartState> {
       state = state.copyWith(billMode: m, docType: 'invoice');
   void setInterstate(bool v) => state = state.copyWith(isInterstate: v);
   void setDocType(String t) => state = state.copyWith(docType: t);
+  void updateMeta(InvoiceExtraMeta meta) =>
+      state = state.copyWith(invoiceMeta: meta);
   void selectCustomer(PartyAccount? c) => state = c == null
       ? state.copyWith(clearCustomer: true)
       : state.copyWith(selectedCustomer: c);
   void restoreCart(CartState held) => state = held;
   void clear() => state = const CartState();
 }
+
+final invoiceMetaProvider = FutureProvider.family<InvoiceExtraMeta, String>((
+  ref,
+  invoiceId,
+) async {
+  if (invoiceId.isEmpty) return const InvoiceExtraMeta();
+  return ref.read(khataDbProvider).getInvoiceMeta(invoiceId);
+});
 
 class HeldCartEntry {
   final String id;
