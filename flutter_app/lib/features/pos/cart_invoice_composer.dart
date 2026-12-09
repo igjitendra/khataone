@@ -23,7 +23,6 @@ Future<void> showSaveAsEstimateSheet({
   required VoidCallback onPickCustomer,
 }) async {
   final cart = ref.read(cartProvider);
-  final totals = ref.read(cartTotalsProvider);
   final biz =
       ref.read(businessProvider).valueOrNull ??
       const BusinessProfile(id: 'local', name: 'My Shop');

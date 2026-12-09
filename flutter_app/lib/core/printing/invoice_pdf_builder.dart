@@ -437,41 +437,6 @@ class InvoicePdfBuilder {
           )
         : '';
 
-    if (look.motif == InvoiceLookMotif.grid) {
-      return _buildGridPdfBody(
-        biz: biz,
-        inv: inv,
-        cfg: cfg,
-        sym: sym,
-        dtStr: dtStr,
-        dueStr: dueStr,
-        scale: scale,
-        tint: tint,
-        upiData: upiData,
-        extraMeta: extraMeta,
-      );
-    }
-
-    if (look.motif == InvoiceLookMotif.traditionalBoxed) {
-      return _buildTraditionalPdfBody(
-        biz: biz,
-        inv: inv,
-        cfg: cfg,
-        sym: sym,
-        dtStr: dtStr,
-        dueStr: dueStr,
-        scale: scale,
-        primary: primary,
-        upiData: upiData,
-        extraMeta: extraMeta,
-        hsnRows: hsnRows,
-      );
-    }
-
-    final isMinimalClean = look.motif == InvoiceLookMotif.clean;
-    final isFreshStyle = look.motif == InvoiceLookMotif.fresh;
-    final isClassicHeader = look.motif == InvoiceLookMotif.classicHeader;
-
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
