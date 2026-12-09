@@ -134,27 +134,6 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-
-              // Backup & Data Shortcut Group
-              _SettingsGroupCard(
-                isDark: isDark,
-                children: [
-                  _SettingsRowTile(
-                    icon: Icons.cloud_done_outlined,
-                    title: s.backupRestore,
-                    onTap: () => context.push('/backup'),
-                  ),
-                  _SettingsRowTile(
-                    icon: Icons.auto_fix_high_outlined,
-                    title: s.isHi
-                        ? 'सेटअप विज़ार्ड फिर चलाएँ'
-                        : 'Re-run Setup Wizard',
-                    showDivider: false,
-                    onTap: () => context.push('/onboarding'),
-                  ),
-                ],
-              ),
             ],
           );
         },

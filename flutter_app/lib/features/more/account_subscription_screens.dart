@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -397,8 +396,7 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
             _loadExtraKv(biz);
           }
 
-          final hasLogoFile =
-              _logoPath.isNotEmpty && File(_logoPath).existsSync();
+          final hasLogoPath = _logoPath.trim().isNotEmpty;
           final selectedCur = _currencies.firstWhere(
             (c) => c.code == _currencyCode,
             orElse: () => _currencies.first,
@@ -554,13 +552,15 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                                   : const Color(0xFFECEEF6),
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: hasLogoFile
-                                ? Image.file(File(_logoPath), fit: BoxFit.cover)
-                                : const Icon(
-                                    Icons.add_photo_alternate_outlined,
-                                    color: Color(0xFF7B8296),
-                                    size: 24,
-                                  ),
+                            child: SafeShopLogo(
+                              logoPath: _logoPath,
+                              fit: BoxFit.cover,
+                              fallback: const Icon(
+                                Icons.add_photo_alternate_outlined,
+                                color: Color(0xFF7B8296),
+                                size: 24,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -579,7 +579,7 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  hasLogoFile ? 'Tap to change or remove logo' : 'Tap to add — printed at the top of your bills.',
+                                  hasLogoPath ? 'Tap to change or remove logo' : 'Tap to add — printed at the top of your bills.',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: isDark
@@ -591,7 +591,7 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                             ),
                           ),
                         ),
-                        if (hasLogoFile)
+                        if (hasLogoPath)
                           IconButton(
                             onPressed: () => setState(() => _logoPath = ''),
                             icon: const Icon(

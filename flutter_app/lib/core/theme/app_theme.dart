@@ -1,8 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 class KhataColors {
   static const Color brandNavy = Color(0xFF1D254C);
-  static const Color brandIndigo = Color(0xFF424EC9);
+  static const Color brandIndigo = Color(0xFF4953CF);
   static const Color brandIndigoLight = Color(0xFFECEEFA);
   static const Color accentCoral = Color(0xFFF2765E);
   static const Color emerald = Color(0xFF2FB27C);
@@ -26,9 +28,9 @@ class KhataColors {
   static const Color darkSoftIndigo = Color(0xFF212642);
 
   // Light surface tokens
-  static const Color lightBg = Color(0xFFF2F3F8);
+  static const Color lightBg = Color(0xFFF5F6FA);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightBorder = Color(0xFFE6E8F0);
+  static const Color lightBorder = Color(0xFFE6E8F2);
   static const Color mutedSlate = Color(0xFF6B7488);
 
   static Color softIndigo(bool isDark) =>
@@ -53,6 +55,7 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Inter',
       colorScheme: scheme,
       scaffoldBackgroundColor: KhataColors.lightBg,
       appBarTheme: const AppBarTheme(
@@ -102,6 +105,7 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Inter',
       colorScheme: scheme,
       scaffoldBackgroundColor: KhataColors.darkBg,
       appBarTheme: const AppBarTheme(
@@ -137,6 +141,38 @@ class AppTheme {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Renders a local business logo file asynchronously via [Image.file] without
+/// calling synchronous `File.existsSync()` during widget `build()`.
+class SafeShopLogo extends StatelessWidget {
+  final String logoPath;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget fallback;
+
+  const SafeShopLogo({
+    super.key,
+    required this.logoPath,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    required this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = logoPath.trim();
+    if (trimmed.isEmpty) return fallback;
+    return Image.file(
+      File(trimmed),
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (_, __, ___) => fallback,
     );
   }
 }

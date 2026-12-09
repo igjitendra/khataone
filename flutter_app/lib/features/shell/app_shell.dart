@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -132,18 +130,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ],
                   ),
-                  child:
-                      (bizAsync.valueOrNull?.logoPath.isNotEmpty == true &&
-                          File(bizAsync.valueOrNull!.logoPath).existsSync())
-                      ? Image.file(
-                          File(bizAsync.valueOrNull!.logoPath),
-                          fit: BoxFit.cover,
-                        )
-                      : const Icon(
-                          Icons.storefront_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
+                  child: SafeShopLogo(
+                    logoPath: bizAsync.valueOrNull?.logoPath ?? '',
+                    fit: BoxFit.cover,
+                    fallback: const Icon(
+                      Icons.storefront_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Flexible(

@@ -31,7 +31,6 @@ class InvoiceTemplatesScreen extends ConsumerStatefulWidget {
 class _InvoiceTemplatesScreenState
     extends ConsumerState<InvoiceTemplatesScreen> {
   InvoiceTemplateConfig? _draft;
-  String _lookCategory = 'All'; // All | Classic | Modern | Boutique
   late TextEditingController _footerCtrl;
   bool _saving = false;
   bool _sharing = false;
@@ -236,16 +235,30 @@ class _InvoiceTemplatesScreenState
         ref.watch(businessProvider).valueOrNull ??
         const BusinessProfile(id: 'local', name: 'My Shop');
     final savedAsync = ref.watch(invoiceTemplateProvider);
+    final savedVal = savedAsync.valueOrNull;
+    if (savedVal != null) {
+      _initDraftIfNeeded(savedVal);
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvasBg = isDark ? KhataColors.darkBg : KhataColors.lightBg;
 
     return Scaffold(
+      backgroundColor: canvasBg,
       appBar: AppBar(
+        backgroundColor: canvasBg,
+        surfaceTintColor: Colors.transparent,
+        titleSpacing: 0,
         title: Text(
-          s.isHi ? 'इनवॉइस प्रीव्यू व टेम्पलेट' : 'Preview',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          s.isHi ? 'प्रीव्यू' : 'Preview',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (_draft != null)
+          if (_draft != null) ...[
+            IconButton(
+              tooltip: s.isHi ? 'फ़ील्ड व फ़ुटर सेटिंग्स' : 'Customise fields',
+              icon: const Icon(Icons.tune_rounded, size: 21),
+              onPressed: () => _showCustomiseSheet(s.isHi),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 10),
               child: FilledButton.tonalIcon(
@@ -272,11 +285,10 @@ class _InvoiceTemplatesScreenState
                         }
                       },
                 icon: const Icon(Icons.check, size: 17),
-                label: Text(
-                  _saving ? '...' : (s.isHi ? 'सेव' : 'Save Default'),
-                ),
+                label: Text(_saving ? '...' : (s.isHi ? 'सेव' : 'Save')),
               ),
             ),
+          ],
         ],
       ),
       body: savedAsync.when(
@@ -287,14 +299,8 @@ class _InvoiceTemplatesScreenState
           final cfg = _effectiveDraft();
           final inv = widget.previewInvoice ?? buildSamplePreviewInvoice(biz);
 
-          final filteredLooks = _lookCategory == 'All'
-              ? invoiceLookThemes
-              : invoiceLookThemes
-                    .where((l) => l.category == _lookCategory)
-                    .toList();
-
           return ListView(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 100),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               // Top Metadata Chips (Bill No + Paper Dimensions)
               Row(
@@ -442,105 +448,26 @@ class _InvoiceTemplatesScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-              // Structure / Layout Selector (when A4 / A5)
-              if (!cfg.isThermalPaper) ...[
-                Text(
-                  s.isHi ? 'लेआउट स्टाइल' : 'Layout style',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
+              // Look Horizontal Gallery matching Khazana Preview
+              Text(
+                s.isHi ? 'टेम्पलेट लुक (Look)' : 'Look',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: KhataColors.mutedSlate,
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 38,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final st in InvoiceLayoutStyle.values.where(
-                        (e) => !e.isThermal,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(
-                              st.label.replaceAll(' (A4)', ''),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            selected: cfg.layout == st,
-                            onSelected: (_) => setState(
-                              () => _draft = _draft!.copyWith(layout: st),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-
-              // Look Horizontal Gallery with Wireframe Miniature Thumbnails
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.isHi
-                          ? 'टेम्पलेट लुक (${filteredLooks.length})'
-                          : 'Look (${filteredLooks.length})',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  for (final c in const [
-                    'All',
-                    'Classic',
-                    'Modern',
-                    'Boutique',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => setState(() => _lookCategory = c),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _lookCategory == c
-                                ? KhataColors.brandIndigo
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            c,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: _lookCategory == c
-                                  ? Colors.white
-                                  : KhataColors.mutedSlate,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
               ),
               const SizedBox(height: 10),
               SizedBox(
-                height: 128,
+                height: 124,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: filteredLooks.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemCount: invoiceLookThemes.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (_, idx) {
-                    final t = filteredLooks[idx];
+                    final t = invoiceLookThemes[idx];
                     final selected = cfg.lookId == t.id;
                     final thumbColor = t.isMonochrome
                         ? null
@@ -579,17 +506,17 @@ class _InvoiceTemplatesScreenState
                           ),
                           const SizedBox(height: 6),
                           SizedBox(
-                            width: 76,
+                            width: 74,
                             child: Text(
                               t.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: selected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 color: selected
                                     ? KhataColors.brandIndigo
                                     : null,
@@ -602,14 +529,15 @@ class _InvoiceTemplatesScreenState
                   },
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
               // Colour Picker Bar
               Text(
                 s.isHi ? 'रंग (Colour)' : 'Colour',
                 style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
+                  color: KhataColors.mutedSlate,
                 ),
               ),
               const SizedBox(height: 8),
@@ -633,8 +561,8 @@ class _InvoiceTemplatesScreenState
                   child: Row(
                     children: [
                       Container(
-                        width: 24,
-                        height: 24,
+                        width: 22,
+                        height: 22,
                         decoration: BoxDecoration(
                           color: cfg.effectivePrimary,
                           shape: BoxShape.circle,
@@ -646,7 +574,7 @@ class _InvoiceTemplatesScreenState
                           cfg.effectiveColorHex,
                           style: const TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -655,143 +583,236 @@ class _InvoiceTemplatesScreenState
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // Invoice Fields & Footer Note
-              Card(
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      title: Text(
-                        s.isHi
-                            ? 'GSTIN / टैक्स नंबर दिखाएँ'
-                            : 'Show GSTIN / Tax ID',
-                      ),
-                      value: cfg.showGstin,
-                      onChanged: (v) => setState(
-                        () => _draft = _draft!.copyWith(showGstin: v),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      title: Text(
-                        s.isHi
-                            ? 'HSN / SAC कोड कॉलम दिखाएँ'
-                            : 'Show HSN Code Column',
-                      ),
-                      value: cfg.showHsn,
-                      onChanged: (v) =>
-                          setState(() => _draft = _draft!.copyWith(showHsn: v)),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      title: Text(
-                        s.isHi
-                            ? 'CGST / SGST टैक्स ब्रेकअप'
-                            : 'Show Tax Breakup',
-                      ),
-                      value: cfg.showTaxBreakup,
-                      onChanged: (v) => setState(
-                        () => _draft = _draft!.copyWith(showTaxBreakup: v),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      title: Text(
-                        s.isHi
-                            ? 'बिल पर UPI QR कोड दिखाएँ'
-                            : 'Show UPI Payment QR',
-                      ),
-                      value: cfg.showUpiQr,
-                      onChanged: (v) => setState(
-                        () => _draft = _draft!.copyWith(showUpiQr: v),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      title: Text(
-                        s.isHi
-                            ? 'हस्ताक्षर बॉक्स (Signatory)'
-                            : 'Show Signature Block',
-                      ),
-                      value: cfg.showSignature,
-                      onChanged: (v) => setState(
-                        () => _draft = _draft!.copyWith(showSignature: v),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _footerCtrl,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: s.isHi
-                      ? 'फ़ुटर संदेश (Footer Note)'
-                      : 'Invoice Footer Note',
-                  hintText: 'Thank you! Visit again.',
-                ),
-              ),
             ],
           );
         },
       ),
       bottomNavigationBar: _draft == null
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: const StadiumBorder(),
-                        ),
-                        onPressed: () => InvoicePdfBuilder.printOrSave(
-                          biz: biz,
-                          inv:
-                              widget.previewInvoice ??
-                              buildSamplePreviewInvoice(biz),
-                          cfg: _effectiveDraft(),
-                        ),
-                        icon: const Icon(Icons.print_outlined),
-                        label: Text(
-                          s.isHi ? 'प्रिंट' : 'Print',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+          : Container(
+              decoration: BoxDecoration(
+                color: isDark ? KhataColors.darkSurface : Colors.white,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark
+                        ? KhataColors.darkBorder
+                        : KhataColors.lightBorder,
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: KhataColors.brandIndigo,
+                            side: BorderSide(
+                              color: isDark
+                                  ? KhataColors.darkBorder
+                                  : KhataColors.lightBorder,
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => InvoicePdfBuilder.printOrSave(
+                            biz: biz,
+                            inv:
+                                widget.previewInvoice ??
+                                buildSamplePreviewInvoice(biz),
+                            cfg: _effectiveDraft(),
+                          ),
+                          icon: const Icon(Icons.print_outlined, size: 19),
+                          label: Text(
+                            s.isHi ? 'प्रिंट' : 'Print',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: KhataColors.brandIndigo,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: _sharing
+                              ? null
+                              : () => _sharePdf(
+                                  biz,
+                                  widget.previewInvoice ??
+                                      buildSamplePreviewInvoice(biz),
+                                ),
+                          icon: const Icon(Icons.share_outlined, size: 19),
+                          label: Text(
+                            _sharing
+                                ? '...'
+                                : (s.isHi ? 'PDF शेयर करें' : 'Share PDF'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  void _showCustomiseSheet(bool isHi) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final cur = _effectiveDraft();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                18 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isHi
+                          ? 'इनवॉइस फ़ील्ड्स व फ़ुटर'
+                          : 'Invoice fields & footer',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: KhataColors.brandIndigo,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: const StadiumBorder(),
+                    const SizedBox(height: 12),
+                    if (!cur.isThermalPaper) ...[
+                      Text(
+                        isHi ? 'लेआउट स्टाइल' : 'Layout style',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: KhataColors.mutedSlate,
                         ),
-                        onPressed: _sharing
-                            ? null
-                            : () => _sharePdf(
-                                biz,
-                                widget.previewInvoice ??
-                                    buildSamplePreviewInvoice(biz),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final st in InvoiceLayoutStyle.values.where(
+                            (e) => !e.isThermal,
+                          ))
+                            ChoiceChip(
+                              label: Text(
+                                st.label.replaceAll(' (A4)', ''),
+                                style: const TextStyle(fontSize: 12),
                               ),
-                        icon: const Icon(Icons.share_outlined),
-                        label: Text(
-                          _sharing
-                              ? '...'
-                              : (s.isHi ? 'PDF शेयर करें' : 'Share PDF'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
+                              selected: cur.layout == st,
+                              onSelected: (_) {
+                                setState(
+                                  () => _draft = _draft!.copyWith(layout: st),
+                                );
+                                setSheet(() {});
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        isHi
+                            ? 'GSTIN / टैक्स नंबर दिखाएँ'
+                            : 'Show GSTIN / Tax ID',
+                      ),
+                      value: cur.showGstin,
+                      onChanged: (v) {
+                        setState(() => _draft = _draft!.copyWith(showGstin: v));
+                        setSheet(() {});
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        isHi
+                            ? 'HSN / SAC कोड कॉलम दिखाएँ'
+                            : 'Show HSN Code Column',
+                      ),
+                      value: cur.showHsn,
+                      onChanged: (v) {
+                        setState(() => _draft = _draft!.copyWith(showHsn: v));
+                        setSheet(() {});
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        isHi ? 'CGST / SGST टैक्स ब्रेकअप' : 'Show Tax Breakup',
+                      ),
+                      value: cur.showTaxBreakup,
+                      onChanged: (v) {
+                        setState(
+                          () => _draft = _draft!.copyWith(showTaxBreakup: v),
+                        );
+                        setSheet(() {});
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        isHi
+                            ? 'बिल पर UPI QR कोड दिखाएँ'
+                            : 'Show UPI Payment QR',
+                      ),
+                      value: cur.showUpiQr,
+                      onChanged: (v) {
+                        setState(() => _draft = _draft!.copyWith(showUpiQr: v));
+                        setSheet(() {});
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        isHi
+                            ? 'हस्ताक्षर बॉक्स (Signatory)'
+                            : 'Show Signature Block',
+                      ),
+                      value: cur.showSignature,
+                      onChanged: (v) {
+                        setState(
+                          () => _draft = _draft!.copyWith(showSignature: v),
+                        );
+                        setSheet(() {});
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _footerCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: isHi
+                            ? 'फ़ुटर संदेश (Footer Note)'
+                            : 'Invoice Footer Note',
+                        hintText: 'Thank you! Visit again.',
                       ),
                     ),
                   ],
                 ),
               ),
             ),
+          );
+        },
+      ),
     );
   }
 }
@@ -1179,7 +1200,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
     final totalQtyStr = totalQty % 1 == 0
         ? totalQty.toInt().toString()
         : totalQty.toStringAsFixed(1);
-    final hasLogo = biz.logoPath.isNotEmpty && File(biz.logoPath).existsSync();
+    final hasLogo = biz.logoPath.trim().isNotEmpty;
     final dtStr = DateFormat('MMM d, yyyy')
         .format(DateTime.fromMillisecondsSinceEpoch(inv.createdAt));
 
@@ -1228,11 +1249,12 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   Center(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: Image.file(
-                        File(biz.logoPath),
+                      child: SafeShopLogo(
+                        logoPath: biz.logoPath,
                         width: 38,
                         height: 38,
                         fit: BoxFit.cover,
+                        fallback: const SizedBox.shrink(),
                       ),
                     ),
                   ),
@@ -1324,9 +1346,10 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: Image.file(
-                            File(biz.logoPath),
+                          child: SafeShopLogo(
+                            logoPath: biz.logoPath,
                             fit: BoxFit.cover,
+                            fallback: const SizedBox.shrink(),
                           ),
                         ),
                       ],
@@ -1753,7 +1776,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                             'TOTAL',
                             '$sym${inv.grandTotal.toStringAsFixed(2)}',
                             bold: true,
-                            color: primary,
+                            color: Colors.black87,
                           ),
                         _pRow('Paid by', formatPaymentLabel(inv.paymentModes)),
                         if (inv.dueAmount > 0)
@@ -1791,7 +1814,7 @@ class LiveInvoicePaperPreview extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
+              SizedBox(height: isThermal ? 10 : 34),
               Text(
                 cfg.footerNote,
                 textAlign: TextAlign.center,

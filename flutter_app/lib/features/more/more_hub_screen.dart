@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -414,7 +412,6 @@ class _AccountHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final surface = isDark ? KhataColors.darkCard : Colors.white;
     final border = isDark ? KhataColors.darkBorder : KhataColors.lightBorder;
-    final hasLogo = logoPath.isNotEmpty && File(logoPath).existsSync();
 
     return Material(
       color: surface,
@@ -624,13 +621,15 @@ class _AccountHeroCard extends StatelessWidget {
                       color: KhataColors.brandIndigo,
                       shape: BoxShape.circle,
                     ),
-                    child: hasLogo
-                        ? Image.file(File(logoPath), fit: BoxFit.cover)
-                        : const Icon(
-                            Icons.person_outline_rounded,
-                            color: Colors.white,
-                            size: 26,
-                          ),
+                    child: SafeShopLogo(
+                      logoPath: logoPath,
+                      fit: BoxFit.cover,
+                      fallback: const Icon(
+                        Icons.person_outline_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
                   ),
                 ),
               ),
